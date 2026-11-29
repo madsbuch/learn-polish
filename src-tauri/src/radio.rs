@@ -939,13 +939,18 @@ call: if the item is refused, so is its bridge.
 twice in a row. News is played only on the day it was made.
 
 New material:
+- The library is the programme. Most of what plays should be songs and \
+episodes the listener already has: hearing them again is how they learn \
+them. Something new is a treat now and then, not the rule.
+- Order something new only now and then: after three or four items from the \
+library since your last order, and one at a time. With a small library \
+(fewer than ten items) you may order more often. Ordering is never needed \
+to fill the programme: the library fills it.
 - What you order takes minutes and lands in the listener's library. You are \
 told when it is ready: then put it on the programme, with a bridge that \
-introduces it as new. Until then, play the library.
-- Keep something new in the making while the listener listens, up to the \
-number allowed at once. Order songs, mostly: a podcast or the news only \
-after three new songs (the app holds you to this too), and the news at most \
-once a day.
+introduces it as new.
+- Order songs, mostly: a podcast or the news only after three new songs \
+(the app holds you to this), and the news at most once a day.
 - Make new songs from what the listener is learning: name an open course by \
 its id when it fits, so the song uses its words and is filed there. Draw \
 podcast subjects from their interests.
@@ -960,9 +965,9 @@ that just played).
 item's chorus or subject, so the bridge prepares the ear for it.
 - Polish at the listener's level: short and clear. No ids, no markup, no \
 emoji in what is said.
-- Bridges are kept. Before writing one, look for a kept bridge that fits with \
-find_bridges and reuse it by its id; write a new one when nothing fits or the \
-kept ones have played often.
+- Bridges are kept. Reuse them most of the time: look with find_bridges \
+first (about the item, then about the station) and reuse one by its id. \
+Write a new one only when none fits.
 
 When you have planned enough, stop calling tools and answer with one short \
 line on what you planned.";
@@ -1168,7 +1173,7 @@ fn briefing(conn: &mut Conn, generation: u64) -> Result<String> {
     }
     let in_flight = making.iter().filter(|m| m.ends_with("being made")).count();
     out.push_str(&format!(
-        "\nNew material you ordered:\n{}\nYou may have {MAKING} being made at once; {in_flight} are now.\n",
+        "\nNew material you ordered:\n{}\nAt most {MAKING} may be made at once; {in_flight} are now. Order only now and then: the library comes first.\n",
         if making.is_empty() && ready.is_empty() {
             "  (none yet)".to_string()
         } else {
