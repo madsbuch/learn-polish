@@ -8,6 +8,10 @@
 //! for the next items with [`radio_next`] before it runs out; the agent plans
 //! a few items ahead in the background, and when it has planned nothing (no
 //! key, offline, still thinking) the next item is picked without a model.
+//!
+//! On Android the web view is frozen with the screen off, so there the
+//! player is not fed from the screen: [`spawn_feeder`] asks the native
+//! player how far it is and adds the next items itself (RADIO-22).
 
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -53,6 +57,8 @@ const REST: Duration = Duration::from_secs(60);
 const MAX_ROUNDS: usize = 8;
 /// Items handed to the player that are not picked again soon.
 const RECENT: usize = 8;
+/// How many items the player holds after the one playing (as lib/radio.ts).
+const KEEP: usize = 2;
 
 /// The bridges' format: "pairs" unless set.
 pub fn format(conn: &mut Conn) -> String {
@@ -337,6 +343,9 @@ struct Session {
     /// What the player still holds after what plays now, in seconds, as it
     /// last said: counted with the planned programme.
     queued: f64,
+    /// The place in `handed` of the item last counted as played from the
+    /// native player, so each pass counts once (RADIO-22).
+    counted: Option<usize>,
 }
 
 static SESSION: Mutex<Option<Session>> = Mutex::new(None);
@@ -730,8 +739,13 @@ pub async fn radio_start(app: AppHandle, db: State<'_, Db>) -> Result<RadioState
         rest_until: None,
         note: None,
         queued: 0.0,
+        counted: None,
     });
     spawn_session(app.clone(), generation);
+    // Spec: RADIO-22
+    if cfg!(target_os = "android") {
+        spawn_feeder(app.clone(), generation);
+    }
     changed(&app);
     Ok(state_of(&mut db.lock()))
 }
@@ -741,10 +755,16 @@ pub async fn radio_start(app: AppHandle, db: State<'_, Db>) -> Result<RadioState
 #[tauri::command]
 pub async fn radio_next(app: AppHandle, db: State<'_, Db>, count: usize) -> Result<Vec<ProgrammeItem>> {
     let generation = current_generation().ok_or_else(|| Error::msg("The radio is off."))?;
-    let mut out = Vec::new();
     let dir = files::media_dir(&app).ok();
-    let mut guard = db.lock();
-    let conn = &mut *guard;
+    let out = hand_out(&mut db.lock(), generation, count, dir.as_deref())?;
+    wake().notify_one();
+    changed(&app);
+    Ok(out)
+}
+
+/// Hands the player the next `count` items, as [`radio_next`] does.
+fn hand_out(conn: &mut Conn, generation: u64, count: usize, dir: Option<&std::path::Path>) -> Result<Vec<ProgrammeItem>> {
+    let mut out = Vec::new();
     // Each round hands out something or gives up: an item that cannot be
     // loaded is passed over, but not forever.
     let mut rounds = 0;
@@ -765,7 +785,7 @@ pub async fn radio_next(app: AppHandle, db: State<'_, Db>, count: usize) -> Resu
             }
         };
         for entry in entries {
-            if let Some(item) = item_of(conn, entry, dir.as_deref())? {
+            if let Some(item) = item_of(conn, entry, dir)? {
                 with_session(generation, |s| {
                     s.handed.push(entry);
                     if let Some(song) = entry.song() {
@@ -776,9 +796,6 @@ pub async fn radio_next(app: AppHandle, db: State<'_, Db>, count: usize) -> Resu
             }
         }
     }
-    drop(guard);
-    wake().notify_one();
-    changed(&app);
     Ok(out)
 }
 
@@ -912,6 +929,149 @@ fn spawn_session(app: AppHandle, generation: u64) {
             changed(&app);
         }
     });
+}
+
+// ---------------------------------------------------------------------------
+// Android: the native player is fed from here, with the screen off too
+// ---------------------------------------------------------------------------
+
+/// The id the native player knows an entry by: its take's, or its bridge's.
+fn native_id(entry: Entry) -> String {
+    match entry {
+        Entry::Take(_, track) => track.to_string(),
+        Entry::Bridge(id) => id.to_string(),
+    }
+}
+
+/// What the native player is handed for an item (as nativeItem in
+/// lib/player.ts).
+fn native_item(item: &ProgrammeItem) -> tauri_plugin_songplayer::Item {
+    match item {
+        ProgrammeItem::Bridge { bridge } => tauri_plugin_songplayer::Item {
+            id: bridge.id.to_string(),
+            path: bridge.audio_path.clone(),
+            title: "Radio".into(),
+            artist: bridge.lines.first().map(|l| l.pl.clone()).unwrap_or_default(),
+            artwork: None,
+        },
+        ProgrammeItem::Take { song, track } => tauri_plugin_songplayer::Item {
+            id: track.id.to_string(),
+            path: track.audio_path.clone(),
+            title: song.title.clone(),
+            artist: song.chorus_pl.clone(),
+            artwork: track.image_path.clone(),
+        },
+    }
+}
+
+/// Where the native player is in what was handed out: the radio's queue
+/// holds what was handed, in order, so what it plays sits at the same
+/// place. None when it plays something else (the library's queue, not yet
+/// replaced by the radio's).
+fn native_place(handed: &[Entry], native: &tauri_plugin_songplayer::PlayerState) -> Option<usize> {
+    let index = usize::try_from(native.index).ok()?;
+    let entry = handed.get(index)?;
+    (native_id(*entry) == native.id).then_some(index)
+}
+
+/// What one look at the native player came to.
+#[derive(Debug, Default)]
+struct NativeStep {
+    /// To add to the end of its queue.
+    items: Vec<ProgrammeItem>,
+    /// It started or stopped playing.
+    moved: bool,
+}
+
+/// Keeps the session in step with what the native player reports — whether
+/// it plays, how much it holds, plays counted half-way through as the
+/// screen counts them — and hands out what it should be given to stay
+/// `KEEP` items ahead. None when it does not play the radio's queue.
+// Spec: RADIO-2, RADIO-11, RADIO-22
+fn follow_native(
+    conn: &mut Conn,
+    generation: u64,
+    native: &tauri_plugin_songplayer::PlayerState,
+    dir: Option<&std::path::Path>,
+) -> Result<Option<NativeStep>> {
+    // A speaker plays the queue, fed from the screen (castAppend).
+    if native.remote || native.count == 0 {
+        return Ok(None);
+    }
+    let Some(handed) = with_session(generation, |s| s.handed.clone()) else { return Ok(None) };
+    let Some(at) = native_place(&handed, native) else { return Ok(None) };
+    let current = handed[at];
+    let length = if native.duration > 0.0 { native.duration } else { seconds_of(conn, current) };
+    let queued = (length - native.position).max(0.0) + seconds_planned(conn, &handed[at + 1..]);
+    let past_half = length > 0.0 && native.position / length > 0.5;
+    let (moved, count) = with_session(generation, |s| {
+        let moved = s.playing != native.playing;
+        s.playing = native.playing;
+        s.queued = queued;
+        let count = past_half && s.counted != Some(at);
+        if count {
+            s.counted = Some(at);
+        }
+        (moved, count)
+    })
+    .unwrap_or_default();
+    if count {
+        match current {
+            Entry::Take(_, track) => songs::track_played(conn, track)?,
+            Entry::Bridge(id) => bridge_played(conn, id)?,
+        }
+    }
+    let ahead = usize::try_from(native.count - native.index - 1).unwrap_or(0);
+    let items = if ahead < KEEP { hand_out(conn, generation, KEEP - ahead, dir)? } else { Vec::new() };
+    Ok(Some(NativeStep { items, moved }))
+}
+
+/// On Android, keeps the native player fed for as long as the session
+/// lasts. This runs in the core, which plays on with the screen off, while
+/// the web view is frozen; the screen is told what was added when it wakes
+/// ("radio://appended").
+// Spec: RADIO-13, RADIO-22
+fn spawn_feeder(app: AppHandle, generation: u64) {
+    tauri::async_runtime::spawn(async move {
+        loop {
+            tokio::time::sleep(TICK).await;
+            if current_generation() != Some(generation) {
+                return;
+            }
+            let looked = {
+                let app = app.clone();
+                // Asking the native player blocks until it answers.
+                tauri::async_runtime::spawn_blocking(move || feed_once(&app, generation)).await
+            };
+            match looked {
+                Ok(Ok(())) => {}
+                Ok(Err(error)) => crate::diagnostics::note("radio", format!("Could not feed the player: {error}")),
+                Err(error) => crate::diagnostics::note("radio", format!("Could not feed the player: {error}")),
+            }
+        }
+    });
+}
+
+/// One look at the native player, and what it is given.
+fn feed_once(app: &AppHandle, generation: u64) -> Result<()> {
+    let Some(native) = tauri_plugin_songplayer::player_state(app) else { return Ok(()) };
+    let dir = files::media_dir(app).ok();
+    let step = {
+        let db = app.state::<Db>();
+        let mut guard = db.lock();
+        follow_native(&mut guard, generation, &native, dir.as_deref())?
+    };
+    let Some(step) = step else { return Ok(()) };
+    if !step.items.is_empty() && current_generation() == Some(generation) {
+        let items = step.items.iter().map(native_item).collect();
+        tauri_plugin_songplayer::add_items(app, items).map_err(Error::msg)?;
+        let _ = app.emit("radio://appended", &step.items);
+    }
+    if step.moved || !step.items.is_empty() {
+        wake().notify_one();
+        changed(app);
+    }
+    Ok(())
 }
 
 // ---------------------------------------------------------------------------
@@ -1780,9 +1940,13 @@ mod tests {
         assert_eq!(take(&pick_next(&mut conn, &[], &[]).unwrap()), Some(Entry::Take(talk.0, talk.1)));
     }
 
+    /// Tests that set the one session take turns.
+    static ONE_SESSION: Mutex<()> = Mutex::new(());
+
     // Spec: RADIO-17
     #[test]
     fn the_programme_holds_the_mix() {
+        let _turn = ONE_SESSION.lock().unwrap_or_else(|e| e.into_inner());
         let mut conn = scratch("full");
         let s: Vec<(SongId, TrackId)> = (0..4).map(|n| song(&mut conn, &format!("S{n}"), Some(n))).collect();
         let talk = episode(&mut conn, "Talk", false, db::now_secs());
@@ -1798,6 +1962,7 @@ mod tests {
             rest_until: None,
             note: None,
             queued: 0.0,
+            counted: None,
         });
         // One song since the start: talk is refused.
         assert!(song_fits(&mut conn, generation, talk.0).unwrap_err().contains("music station"));
@@ -1809,6 +1974,58 @@ mod tests {
         // programme takes more than it needs (overshooting is fine).
         assert_eq!(song_fits(&mut conn, generation, talk.0), Ok(talk.1));
         assert_eq!(song_fits(&mut conn, generation, s[3].0), Ok(s[3].1));
+        *session() = None;
+    }
+
+    fn native(index: i64, id: String, count: i64, position: f64) -> tauri_plugin_songplayer::PlayerState {
+        tauri_plugin_songplayer::PlayerState { playing: true, index, id, position, duration: 100.0, count, ..Default::default() }
+    }
+
+    // Spec: RADIO-22
+    #[test]
+    fn the_native_player_is_fed_and_its_plays_counted() {
+        let _turn = ONE_SESSION.lock().unwrap_or_else(|e| e.into_inner());
+        let mut conn = scratch("native");
+        let a = song(&mut conn, "A", Some(10));
+        song(&mut conn, "B", Some(20));
+        song(&mut conn, "C", Some(30));
+        let welcome = bridge(&mut conn, None, "station");
+        let generation = u64::MAX - 8;
+        *session() = Some(Session {
+            generation,
+            playing: false,
+            planned: VecDeque::new(),
+            handed: vec![Entry::Bridge(welcome), Entry::Take(a.0, a.1)],
+            orders: Vec::new(),
+            thinking: false,
+            rest_until: None,
+            note: None,
+            queued: 0.0,
+            counted: None,
+        });
+
+        // The player plays something else, or a speaker does: left alone.
+        let other = native(1, TrackId::new().to_string(), 2, 0.0);
+        assert!(follow_native(&mut conn, generation, &other, None).unwrap().is_none());
+        let speaker = tauri_plugin_songplayer::PlayerState { remote: true, ..native(1, a.1.to_string(), 2, 0.0) };
+        assert!(follow_native(&mut conn, generation, &speaker, None).unwrap().is_none());
+
+        // It plays the radio's last item: it is given more, and the session
+        // follows it (playing, what is ahead).
+        let step = follow_native(&mut conn, generation, &native(1, a.1.to_string(), 2, 10.0), None).unwrap().unwrap();
+        assert!(step.moved);
+        assert_eq!(step.items.len(), KEEP);
+        let handed = with_session(generation, |s| s.handed.len()).unwrap();
+        assert_eq!(handed, 2 + KEEP);
+        assert!(with_session(generation, |s| s.playing && s.queued >= 90.0).unwrap());
+
+        // With enough ahead it gets nothing; past half-way the play counts,
+        // once.
+        let half = native(1, a.1.to_string(), i64::try_from(handed).unwrap(), 60.0);
+        assert!(follow_native(&mut conn, generation, &half, None).unwrap().unwrap().items.is_empty());
+        follow_native(&mut conn, generation, &half, None).unwrap();
+        let plays: i64 = song_tracks::table.find(a.1).select(song_tracks::play_count).first(&mut conn).unwrap();
+        assert_eq!(plays, 1);
         *session() = None;
     }
 

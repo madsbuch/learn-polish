@@ -15,7 +15,8 @@
         "#RADIO-2",
         "#RADIO-4",
         "#RADIO-10",
-        "#RADIO-14"
+        "#RADIO-14",
+        "#RADIO-22"
       ]
     },
     {
@@ -209,6 +210,13 @@
     {
       "id": "RADIO-21",
       "text": "A bridge goes on the programme only with the item it introduces: when that item is refused, so is the bridge."
+    },
+    {
+      "id": "RADIO-22",
+      "text": "The radio plays on with the screen off and the app in the background, and what it plays then counts as played.",
+      "related": [
+        "music/player#PLAY-9"
+      ]
     }
   ],
   "values": [

@@ -2,19 +2,27 @@
  * The radio, on the player's side (.spec/music/radio.json). Tuning in starts
  * a programme in the Rust core (radio.rs) and plays its first items; from
  * then on the player is kept a couple of items ahead, so the queue never runs
- * dry. Playing anything else, or stopping, leaves the radio.
+ * dry. On Android the core keeps the phone's player fed itself, as the screen
+ * is frozen while the phone is in a pocket; the screen is told what it added.
+ * Playing anything else, or stopping, leaves the radio.
  */
+import { z } from "zod";
+
 import { api } from "./api";
+import { onEvent } from "./events";
 import { logCause } from "./log";
 import {
+  adoptAppended,
   appendToQueue,
   playerState,
   playQueue,
+  phonePlaysQueue,
   stopPlayback,
   subscribePlayer,
   type PlayerState,
   type QueueItem,
 } from "./player";
+import { ProgrammeItemSchema } from "./schemas";
 import type { ProgrammeItem } from "./schemas";
 
 /** How many items the player holds after the one playing. */
@@ -54,6 +62,19 @@ function toQueueItem(item: ProgrammeItem): QueueItem {
   return item.kind === "bridge" ? { bridge: item.bridge } : { song: item.song, track: item.track };
 }
 
+let listening = false;
+
+/** What the core added to the phone's player by itself (RADIO-22). */
+// Spec: RADIO-22
+function listenAppended() {
+  if (listening) return;
+  listening = true;
+  void onEvent(z.array(ProgrammeItemSchema), "radio://appended", (event) => {
+    if (!on || playerState().owner !== "radio") return;
+    adoptAppended(event.payload.map(toQueueItem));
+  }).catch((cause: unknown) => logCause("radio", cause));
+}
+
 /** The radio is on in this run of the app. */
 export function radioOn(): boolean {
   return on;
@@ -75,6 +96,7 @@ export async function tuneIn(): Promise<void> {
   lastPlaying = null;
   lastQueued = "";
   quietUntil = 0;
+  listenAppended();
   playQueue(first.map(toQueueItem), 0, { owner: "radio" });
   unsubscribe?.();
   unsubscribe = subscribePlayer(() => follow(playerState()));
@@ -108,6 +130,9 @@ function follow(player: PlayerState) {
     lastPlaying = player.playing;
     void api.radioPlaying(player.playing).catch((cause: unknown) => logCause("radio", cause));
   }
+  // The core follows and feeds the phone's player itself.
+  // Spec: RADIO-22
+  if (phonePlaysQueue()) return;
   reportQueued(player);
   const ahead = player.queue.length - player.index - 1;
   if (ahead >= KEEP || asking || Date.now() < quietUntil) return;

@@ -99,3 +99,79 @@ pub fn keep_working<R: Runtime>(
     let _ = (app, on, label, progress, result, work);
     Ok(WorkReport { refused: None, notifications_allowed: true })
 }
+
+/// The native player's state, as Android reports it.
+#[derive(Debug, Clone, Default, serde::Deserialize)]
+#[serde(default)]
+pub struct PlayerState {
+    pub playing: bool,
+    /// The item playing, by its place in the queue.
+    pub index: i64,
+    /// The id of the item playing.
+    pub id: String,
+    /// In seconds.
+    pub position: f64,
+    /// In seconds; 0 while not known.
+    pub duration: f64,
+    pub ended: bool,
+    /// A Sonos speaker plays instead.
+    pub remote: bool,
+    /// How many items the queue holds.
+    pub count: i64,
+}
+
+/// One item for the native player, as the app hands it over.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct Item {
+    pub id: String,
+    /// The audio file on disk.
+    pub path: String,
+    pub title: String,
+    pub artist: String,
+    pub artwork: Option<String>,
+}
+
+/// What the native player is doing, asked from Rust: this works with the
+/// screen off, when the web view is frozen. None off Android, or when it
+/// could not say. Blocks until it answers: call it off the async runtime.
+pub fn player_state<R: Runtime>(app: &AppHandle<R>) -> Option<PlayerState> {
+    #[cfg(target_os = "android")]
+    {
+        use tauri::Manager;
+        #[derive(serde::Serialize)]
+        struct NoArgs {}
+        if let Some(native) = app.try_state::<Native<R>>() {
+            return native.0.run_mobile_plugin::<PlayerState>("getState", NoArgs {}).ok();
+        }
+    }
+    let _ = app;
+    None
+}
+
+/// Adds items to the end of the native player's queue, from Rust (the
+/// radio, with the screen off); a queue that had run out goes on with them.
+/// Does nothing off Android. Blocks until it is done: call it off the async
+/// runtime.
+pub fn add_items<R: Runtime>(app: &AppHandle<R>, items: Vec<Item>) -> Result<(), String> {
+    #[cfg(target_os = "android")]
+    {
+        use tauri::Manager;
+        #[derive(serde::Serialize)]
+        struct Args {
+            items: Vec<Item>,
+        }
+        if let Some(native) = app.try_state::<Native<R>>() {
+            return native
+                .0
+                .run_mobile_plugin::<serde::de::IgnoredAny>("addItems", Args { items })
+                .map(|_| ())
+                .map_err(|e| e.to_string());
+        }
+    }
+    let _ = (app, items);
+    if cfg!(target_os = "android") {
+        Err("The native player is not running.".to_string())
+    } else {
+        Ok(())
+    }
+}

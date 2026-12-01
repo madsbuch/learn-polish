@@ -174,7 +174,13 @@ function listenNative() {
       set({ queue: [], index: -1, playing: false, position: 0, duration: 0 });
       return;
     }
-    const index = state.queue.findIndex((item) => String(itemId(item)) === native.id);
+    // The same item can be queued twice (the radio plays it again): the
+    // native player's place is the truth when it holds that item.
+    const there = state.queue[native.index];
+    const index =
+      there && String(itemId(there)) === native.id
+        ? native.index
+        : state.queue.findIndex((item) => String(itemId(item)) === native.id);
     const current = state.queue[index >= 0 ? index : native.index];
     set({
       index: index >= 0 ? index : native.index,
@@ -182,7 +188,10 @@ function listenNative() {
       position: native.position,
       duration: native.duration || (current ? itemAudio(current).duration : 0),
     });
-    maybeCount(current, native.position, native.duration);
+    // The radio's plays are counted by the Rust core, which follows the
+    // native player with the screen off too.
+    // Spec: RADIO-22
+    if (state.owner !== "radio") maybeCount(current, native.position, native.duration);
   }).catch(fail);
 }
 
@@ -365,6 +374,25 @@ export function appendToQueue(items: QueueItem[]) {
   } else if (ranOut) {
     webLoad(first, true);
   }
+}
+
+/**
+ * Whether the phone's native player plays the queue: on Android, unless a
+ * speaker does. The radio's core then feeds it directly (RADIO-22).
+ */
+export function phonePlaysQueue(): boolean {
+  return isAndroid && !state.cast;
+}
+
+/**
+ * Takes in what the Rust core added to the native player's queue itself —
+ * the radio, which goes on with the screen off — so the screen's queue
+ * matches it again.
+ */
+// Spec: RADIO-22
+export function adoptAppended(items: QueueItem[]) {
+  if (items.length === 0 || state.queue.length === 0) return;
+  set({ queue: [...state.queue, ...items] });
 }
 
 export function toggle() {

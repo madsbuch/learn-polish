@@ -1778,9 +1778,14 @@ pub async fn song_track_delete(db: State<'_, Db>, track_id: TrackId) -> Result<(
 
 #[tauri::command]
 pub async fn song_track_played(db: State<'_, Db>, track_id: TrackId) -> Result<()> {
+    track_played(&mut db.lock(), track_id)
+}
+
+/// Counts a play of a take.
+pub(crate) fn track_played(conn: &mut Conn, track_id: TrackId) -> Result<()> {
     diesel::update(song_tracks::table.find(track_id))
         .set((song_tracks::play_count.eq(song_tracks::play_count + 1), song_tracks::last_played_at.eq(db::now_secs())))
-        .execute(&mut *db.lock())?;
+        .execute(conn)?;
     Ok(())
 }
 
