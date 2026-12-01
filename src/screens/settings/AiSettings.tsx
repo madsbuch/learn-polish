@@ -114,6 +114,10 @@ export function AiSettings({ settings, onSettings, onBack }: SettingsPageProps) 
               so it can still make a drill when you ask.
             </p>
             <p>
+              <b>Radio</b> plans what the radio plays and writes what is said between the songs. It runs for as long
+              as you listen, so a small, fast model marked 🛠 keeps it cheap.
+            </p>
+            <p>
               <b>Course pictures</b> draws course, word and scene pictures. <b>Finding things in scenes</b> looks at
               a scene lesson's picture and marks where each thing is; it needs a model that reads images.
             </p>
@@ -160,6 +164,16 @@ export function AiSettings({ settings, onSettings, onBack }: SettingsPageProps) 
             need="tools"
             {...models}
             onChange={(model) => patch({ wordChatModel: model }, "word-chat-model")}
+          />
+          {/* Spec: AI-4 */}
+          <ModelSetting
+            label="Radio"
+            job="radio"
+            value={settings.radioModel}
+            fallback="Same as the tutor"
+            need="tools"
+            {...models}
+            onChange={(model) => patch({ radioModel: model }, "radio-model")}
           />
           <ModelSetting
             label="Course pictures"

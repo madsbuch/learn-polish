@@ -287,6 +287,8 @@ pub struct Settings {
     pub partner_model: String,
     /// "Talk about it" chats; empty means the tutor model.
     pub word_chat_model: String,
+    /// The radio's mixing agent; empty means the tutor model.
+    pub radio_model: String,
     /// Models starred in the model picker, shown first.
     pub favorite_models: Vec<String>,
     /// Draws course pictures; empty means the default image model.

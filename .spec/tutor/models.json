@@ -48,7 +48,16 @@
     },
     {
       "id": "AI-4",
-      "text": "The songwriter, the writing partner, pictures, looking at pictures and hearing speech each have their own model setting."
+      "text": "The songwriter, the writing partner, pictures, looking at pictures, hearing speech and the radio each have their own model setting.",
+      "version": 2,
+      "history": [
+        {
+          "version": 1,
+          "text": "The songwriter, the writing partner, pictures, looking at pictures and hearing speech each have their own model setting.",
+          "reason": "The radio's mixing agent runs for hours on end; on the tutor's model it cost more than everything else together.",
+          "date": "2026-12-01"
+        }
+      ]
     },
     {
       "id": "AI-5",

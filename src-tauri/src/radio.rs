@@ -40,9 +40,15 @@ pub const FORMAT_SETTING: &str = "radio_format";
 // Spec: RADIO-9
 pub const FORMATS: &[&str] = &["pairs", "immersion"];
 
-/// The agent plans another round while less than this is planned, in
-/// seconds (`radio.ahead`). A round may plan more.
-const AHEAD: f64 = 20.0 * 60.0;
+/// Once it plans, the agent plans until this much is ahead, in seconds
+/// (`radio.ahead`). A round may plan more.
+const AHEAD: f64 = 30.0 * 60.0;
+/// The agent plans only once less than this is ahead, in seconds
+/// (`radio.plan-below`): a few turns an hour, not one per song.
+const PLAN_BELOW: f64 = 10.0 * 60.0;
+/// Library items the agent is shown in its briefing, so it can plan in one
+/// call without looking.
+const BRIEFED: usize = 12;
 /// How many new items are made for the radio at once (`radio.making`).
 const MAKING: usize = 2;
 /// The most lines in a bridge (`radio.bridge-lines`).
@@ -53,8 +59,9 @@ const SONGS_PER_EPISODE: usize = 3;
 const TICK: Duration = Duration::from_secs(4);
 /// After a failed turn the agent rests this long; the fallback plays on.
 const REST: Duration = Duration::from_secs(60);
-/// Tool rounds in one of the agent's turns.
-const MAX_ROUNDS: usize = 8;
+/// Tool rounds in one of the agent's turns: everything it needs is in its
+/// briefing, so one or two are usual.
+const MAX_ROUNDS: usize = 4;
 /// Items handed to the player that are not picked again soon.
 const RECENT: usize = 8;
 /// How many items the player holds after the one playing (as lib/radio.ts).
@@ -907,7 +914,7 @@ fn spawn_session(app: AppHandle, generation: u64) {
             }
             // Spec: RADIO-2
             let ahead = seconds_ahead(&mut db.lock(), generation);
-            if ahead >= AHEAD && !newly_ready {
+            if ahead >= PLAN_BELOW && !newly_ready {
                 continue;
             }
             with_session(generation, |s| s.thinking = true);
@@ -1092,9 +1099,13 @@ too soon is refused, and you are told how many songs are still needed.
 - Every song and episode comes after a bridge. Put the programme together as \
 bridge, item, bridge, item: an item that would follow another item directly \
 is refused.
-- Keep at least twenty minutes ahead with add_to_programme; you are told how \
-much is, counting what the player already holds. Once there is, stop. Add a bridge together with the item it introduces, in the same \
-call: if the item is refused, so is its bridge.
+- You are called when less than ten minutes is ahead (counting what the \
+player already holds). Plan half an hour in one add_to_programme call: \
+the library's items that have not played for a while are listed in your \
+briefing, with the kept bridges for them, so you need not look. Once half \
+an hour is ahead, your turn ends by itself: order anything new in the same \
+reply as that call. Add a bridge together with the item it introduces, in \
+the same call: if the item is refused, so is its bridge.
 - Mix the library: what has not played for a while, never the same item \
 twice in a row. News is played only on the day it was made.
 
@@ -1125,8 +1136,8 @@ that just played).
 item's chorus or subject, so the bridge prepares the ear for it.
 - Polish at the listener's level: short and clear. No ids, no markup, no \
 emoji in what is said.
-- Bridges are kept. Reuse them most of the time: look with find_bridges \
-first (about the item, then about the station) and reuse one by its id. \
+- Bridges are kept. Reuse them most of the time: the briefing lists kept \
+bridges for the items in it and for the station; reuse one by its id. \
 Write a new one only when none fits.
 
 When you have planned enough, stop calling tools and answer with one short \
@@ -1292,7 +1303,7 @@ fn briefing(conn: &mut Conn, generation: u64) -> Result<String> {
     let minutes = (seconds_ahead(conn, generation) / 60.0).round();
     let ahead = (AHEAD / 60.0).round();
     out.push_str(&format!(
-        "\nOn the programme, not played yet ({takes} songs or episodes; with what the player already holds, {minutes} minutes are ahead; keep at least {ahead} minutes ahead):\n{}\n",
+        "\nOn the programme, not played yet ({takes} songs or episodes; with what the player already holds, {minutes} minutes are ahead; plan until {ahead} minutes are):\n{}\n",
         if planned_lines.is_empty() { "  (nothing)".to_string() } else { format!("  - {}", planned_lines.join("\n  - ")) }
     ));
     let sequence: Vec<Entry> = handed.iter().chain(planned.iter()).copied().collect();
@@ -1347,6 +1358,7 @@ fn briefing(conn: &mut Conn, generation: u64) -> Result<String> {
         .filter(song_rows::origin.like("%\"news\":true%"))
         .select(song_rows::id)
         .load(conn)?;
+    out.push_str(&library_brief(conn, &sequence)?);
     out.push_str(&match news_today.first() {
         Some(id) => format!("\nToday's news already exists: {id}.\n"),
         None => "\nThere is no news episode from today yet.\n".to_string(),
@@ -1378,16 +1390,68 @@ fn briefing(conn: &mut Conn, generation: u64) -> Result<String> {
     Ok(out)
 }
 
+/// The library's items that have not played for a while, leaving out what
+/// is on the programme or played just now, each with its kept bridges, and
+/// the station's kept bridges: what one add_to_programme call needs.
+fn library_brief(conn: &mut Conn, sequence: &[Entry]) -> Result<String> {
+    let skip: Vec<SongId> = sequence.iter().rev().take(RECENT * 3).filter_map(|e| e.song()).collect();
+    let listed = list_library(conn, r#"{"limit": 40}"#)?;
+    let total = listed["total"].as_i64().unwrap_or(0);
+    let bridge_line = |b: &Bridge| {
+        let first = b.lines.first().map(|l| l.pl.as_str()).unwrap_or_default();
+        format!("bridge {} ({}×): {first}", b.id, b.play_count)
+    };
+    let mut out = format!("\nThe library ({total} items), what has not played for a while first:\n");
+    let mut shown = 0;
+    for item in listed["items"].as_array().into_iter().flatten() {
+        let Some(id) = item["id"].as_str().and_then(|id| id.parse::<SongId>().ok()) else { continue };
+        if skip.contains(&id) {
+            continue;
+        }
+        let played = match item["last_played_days_ago"].as_i64() {
+            Some(0) => "played today".to_string(),
+            Some(days) => format!("played {days} days ago"),
+            None => "never played".to_string(),
+        };
+        let about: String = item["about"].as_str().unwrap_or_default().chars().take(80).collect();
+        out.push_str(&format!(
+            "  - {} {id}: “{}” ({} min, {played}) — {about}\n",
+            item["kind"].as_str().unwrap_or_default(),
+            item["title"].as_str().unwrap_or_default(),
+            item["minutes"].as_f64().unwrap_or(0.0),
+        ));
+        for bridge in kept_bridges(conn, Some(id), Some("intro"), 2)? {
+            out.push_str(&format!("      intro {}\n", bridge_line(&bridge)));
+        }
+        shown += 1;
+        if shown == BRIEFED {
+            break;
+        }
+    }
+    if shown == 0 {
+        out.push_str("  (nothing that has not just played)\n");
+    }
+    let stations = kept_bridges(conn, None, Some("station"), 6)?;
+    out.push_str("Kept station bridges, least played first:\n");
+    if stations.is_empty() {
+        out.push_str("  (none yet)\n");
+    }
+    for bridge in &stations {
+        out.push_str(&format!("  - {}\n", bridge_line(bridge)));
+    }
+    Ok(out)
+}
+
 /// One turn of the mixing agent: it plans what plays and orders what is made.
 // Spec: RADIO-2
 async fn think(app: &AppHandle, db: &Db, generation: u64) -> Result<()> {
-    let brief = {
+    let (brief, model) = {
         let mut guard = db.lock();
         let conn = &mut *guard;
         // Without a key the station still plays, from the library.
         ai::api_key(conn).map_err(|_| Error::msg("Add an OpenRouter key in Settings for the radio to make new things."))?;
-        ai::require_model(conn)?;
-        briefing(conn, generation)?
+        let model = ai::radio_model(conn)?;
+        (briefing(conn, generation)?, model)
     };
     let wire = vec![Wire::system(RULES), Wire::user(brief)];
     let agent = Agent {
@@ -1401,7 +1465,8 @@ async fn think(app: &AppHandle, db: &Db, generation: u64) -> Result<()> {
         stop: None,
         stop_once_answered: false,
         show_status: false,
-        model: None,
+        // Spec: AI-4
+        model: Some(model),
         memory: false,
     };
     let outcome = agent
@@ -1410,7 +1475,9 @@ async fn think(app: &AppHandle, db: &Db, generation: u64) -> Result<()> {
                 let result = run_tool(app, db, generation, &call.function.name, &call.function.arguments)
                     .await
                     .unwrap_or_else(|error| json!({ "error": error.to_string() }));
-                ToolOutput::reply(result)
+                // A full programme ends the turn, without a round to say so.
+                let full = result.get("full").and_then(Value::as_bool).unwrap_or(false);
+                ToolOutput { ends_turn: full, ..ToolOutput::reply(result) }
             })
         })
         .await;
@@ -1634,8 +1701,10 @@ async fn add_to_programme(app: &AppHandle, db: &Db, generation: u64, arguments: 
         }
     }
     changed(app);
-    let minutes = (seconds_ahead(&mut db.lock(), generation) / 60.0).round();
-    Ok(json!({ "added": added, "problems": problems, "minutes_ahead": minutes }))
+    let ahead = seconds_ahead(&mut db.lock(), generation);
+    let minutes = (ahead / 60.0).round();
+    // Spec: RADIO-2
+    Ok(json!({ "added": added, "problems": problems, "minutes_ahead": minutes, "full": ahead >= AHEAD }))
 }
 
 #[derive(Deserialize, Default)]
@@ -2027,6 +2096,20 @@ mod tests {
         let plays: i64 = song_tracks::table.find(a.1).select(song_tracks::play_count).first(&mut conn).unwrap();
         assert_eq!(plays, 1);
         *session() = None;
+    }
+
+    #[test]
+    fn the_briefing_lists_the_library_with_its_bridges() {
+        let mut conn = scratch("brief");
+        let (just, just_take) = song(&mut conn, "Just played", Some(50));
+        let (waiting, _) = song(&mut conn, "Waiting", Some(10));
+        let intro = bridge(&mut conn, Some(waiting), "intro");
+        let station = bridge(&mut conn, None, "station");
+        let brief = library_brief(&mut conn, &[Entry::Take(just, just_take)]).unwrap();
+        assert!(brief.contains(&waiting.to_string()) && brief.contains("Waiting"), "{brief}");
+        assert!(!brief.contains(&just.to_string()), "what just played is left out: {brief}");
+        assert!(brief.contains(&format!("intro bridge {intro}")), "{brief}");
+        assert!(brief.contains(&format!("bridge {station}")), "{brief}");
     }
 
     // Spec: RADIO-20

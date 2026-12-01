@@ -239,6 +239,17 @@ pub fn partner_model(conn: &mut Conn) -> Result<String> {
     require_model(conn)
 }
 
+/// The radio's mixing agent's model: its own setting (it runs for hours, so
+/// a small, fast model suits it), else the main model.
+// Spec: AI-4, RADIO-2
+pub fn radio_model(conn: &mut Conn) -> Result<String> {
+    let model = stored_model(conn, "radio_model");
+    if !model.is_empty() {
+        return Ok(model);
+    }
+    require_model(conn)
+}
+
 /// Speech is pinned to Gemini: it handles Polish well, it is the cheapest of
 /// the models that do, and pinning it means the voice list can ship with the
 /// app instead of needing a network round trip to populate a dropdown.

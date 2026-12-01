@@ -62,7 +62,15 @@ function weight(model: AiModel): number {
 type Need = "tools" | "images" | "vision" | "hearing" | "any";
 
 /** Which setting a picker is for: what it is estimated from and recommended for. */
-export type Job = "tutor" | "songwriter" | "partner" | "word chat" | "pictures" | "scene spots" | "hearing";
+export type Job =
+  | "tutor"
+  | "songwriter"
+  | "partner"
+  | "word chat"
+  | "radio"
+  | "pictures"
+  | "scene spots"
+  | "hearing";
 
 /** The cost-log features each job's model pays for. */
 const JOB_FEATURES: Record<Job, string[]> = {
@@ -71,6 +79,7 @@ const JOB_FEATURES: Record<Job, string[]> = {
   songwriter: ["songwriter"],
   partner: ["writing partner"],
   "word chat": ["word chat"],
+  radio: ["radio"],
   pictures: [],
   "scene spots": ["scene spots"],
   hearing: ["hearing"],
@@ -150,6 +159,10 @@ const PICKS: Record<Job, { family: keyof typeof FAMILIES; why: string }[]> = {
   "word chat": [
     { family: "light", why: "Light and fast — plenty for a short chat about a word" },
     { family: "value", why: "A step up — richer explanations" },
+  ],
+  radio: [
+    { family: "light", why: "Light and fast — plenty for planning songs and short bridges, for hours on end" },
+    { family: "value", why: "A step up — livelier bridges" },
   ],
   pictures: [],
   "scene spots": [{ family: "value", why: "Best value — reads pictures well and boxes things accurately" }],

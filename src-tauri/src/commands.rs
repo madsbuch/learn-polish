@@ -47,6 +47,7 @@ pub(crate) fn read_settings(conn: &mut Conn) -> Result<Settings> {
         songwriter_model: ai::stored_model(conn, "songwriter_model"),
         partner_model: ai::stored_model(conn, "partner_model"),
         word_chat_model: ai::stored_model(conn, "word_chat_model"),
+        radio_model: ai::stored_model(conn, "radio_model"),
         favorite_models: db::get_setting(conn, "favorite_models")?
             .and_then(|json| serde_json::from_str(&json).ok())
             .unwrap_or_default(),
@@ -124,6 +125,7 @@ pub struct SettingsPatch {
     pub songwriter_model: Option<String>,
     pub partner_model: Option<String>,
     pub word_chat_model: Option<String>,
+    pub radio_model: Option<String>,
     pub favorite_models: Option<Vec<String>>,
     pub image_model: Option<String>,
     pub vision_model: Option<String>,
@@ -193,6 +195,10 @@ pub async fn update_settings(db: State<'_, Db>, patch: SettingsPatch) -> Result<
     }
     if let Some(model) = patch.word_chat_model {
         db::set_setting(conn, "word_chat_model", model.trim())?;
+    }
+    // Spec: AI-4
+    if let Some(model) = patch.radio_model {
+        db::set_setting(conn, "radio_model", model.trim())?;
     }
     if let Some(favorites) = patch.favorite_models {
         db::set_setting(conn, "favorite_models", &serde_json::to_string(&favorites)?)?;

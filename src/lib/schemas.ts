@@ -947,6 +947,8 @@ export const SettingsSchema = z.object({
   partnerModel: z.string(),
   /** "Talk about it" chats; empty means the tutor model. */
   wordChatModel: z.string(),
+  /** The radio's mixing agent; empty means the tutor model. */
+  radioModel: z.string(),
   /** Models starred in the model picker, shown first. */
   favoriteModels: z.array(z.string()),
   /** Draws course pictures; empty means the default image model. */
@@ -985,6 +987,7 @@ export const SettingsPatchSchema = z.object({
   songwriterModel: z.string().optional(),
   partnerModel: z.string().optional(),
   wordChatModel: z.string().optional(),
+  radioModel: z.string().optional(),
   favoriteModels: z.array(z.string()).optional(),
   imageModel: z.string().optional(),
   visionModel: z.string().optional(),
