@@ -36,7 +36,9 @@ const FEATURES: Record<string, string> = {
   radio: "Radio",
 };
 
+/** The windows to look over; "24h" is the last 24 hours, hour by hour. */
 const WINDOWS: { value: string; label: string }[] = [
+  { value: "24h", label: "24 hours" },
   { value: "7", label: "7 days" },
   { value: "30", label: "30 days" },
   { value: "90", label: "90 days" },
@@ -54,6 +56,13 @@ function usd(amount: number): string {
   return `$${amount.toFixed(2)}`;
 }
 
+/** When an hour starts and ends, on the device's clock: "14:00–15:00". */
+function hourSpan(start: number): string {
+  const at = (seconds: number) =>
+    new Date(seconds * 1000).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  return `${at(start)}–${at(start + 3600)}`;
+}
+
 function unpriced(cost: FeatureCost): boolean {
   return cost.calls > 0 && cost.calls === cost.unpriced;
 }
@@ -67,8 +76,10 @@ function uses(cost: FeatureCost): string {
 
 /**
  * What the AI features cost: today, over a window, per feature, and day by
- * day with each day's features. Prices are what the providers report.
+ * day — or, over the last 24 hours, hour by hour — with each one's features.
+ * Prices are what the providers report.
  */
+// Spec: AI-11
 export function CostCenter() {
   const [range, setRange] = useState("30");
   const [summary, setSummary] = useState<CostSummary | null>(null);
@@ -77,7 +88,8 @@ export function CostCenter() {
   useEffect(() => {
     let live = true;
     api
-      .costsSummary(Number(range))
+      // The last 24 hours come with any window.
+      .costsSummary(range === "24h" ? 1 : Number(range))
       .then((next) => {
         if (live) setSummary(next);
       })
@@ -89,7 +101,19 @@ export function CostCenter() {
     };
   }, [range]);
 
-  const top = summary ? Math.max(0, ...summary.features.map((f) => f.costUsd)) : 0;
+  const hourly = range === "24h";
+  const features = summary ? (hourly ? summary.hourly.features : summary.features) : [];
+  const windowLabel = hourly ? "24 hours" : `${summary?.days ?? range} days`;
+  const top = Math.max(0, ...features.map((f) => f.costUsd));
+  const periods = !summary
+    ? []
+    : hourly
+      ? summary.hourly.perHour.map((hour) => ({ key: hour.start, title: hourSpan(hour.start), ...hour }))
+      : summary.perDay.map((day) => ({
+          key: day.day,
+          title: day.day === summary.today ? "Today" : dayToDate(day.day),
+          ...day,
+        }));
 
   return (
     <>
@@ -118,15 +142,15 @@ export function CostCenter() {
           <Stack gap={3}>
             <StatGrid>
               <Stat value={usd(summary.todayUsd)} label="today" />
-              <Stat value={usd(summary.totalUsd)} label={`${summary.days} days`} />
+              <Stat value={usd(hourly ? summary.hourly.totalUsd : summary.totalUsd)} label={windowLabel} />
               <Stat value={usd(summary.allTimeUsd)} label="all time" />
             </StatGrid>
             <Segmented value={range} options={WINDOWS} onChange={setRange} />
             <List>
-              {summary.features.length === 0 ? (
-                <ListEmpty>No AI use in the last {summary.days} days.</ListEmpty>
+              {features.length === 0 ? (
+                <ListEmpty>No AI use in the last {windowLabel}.</ListEmpty>
               ) : (
-                summary.features.map((cost) => (
+                features.map((cost) => (
                   <ListItem
                     key={cost.feature}
                     title={featureName(cost.feature)}
@@ -149,13 +173,13 @@ export function CostCenter() {
         )}
       </Section>
 
-      {summary && summary.perDay.length > 0 ? (
-        <Section title="AI costs per day">
+      {periods.length > 0 ? (
+        <Section title={hourly ? "AI costs per hour" : "AI costs per day"}>
           <List>
-            {summary.perDay.map((day) => (
+            {periods.map((day) => (
               <ListItem
-                key={day.day}
-                title={day.day === summary.today ? "Today" : dayToDate(day.day)}
+                key={day.key}
+                title={day.title}
                 subtitle={day.features
                   .map((cost) =>
                     unpriced(cost)

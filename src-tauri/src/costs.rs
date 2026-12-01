@@ -190,27 +190,42 @@ pub struct CostSummary {
     pub features: Vec<FeatureCost>,
     /// Days with any activity, newest first.
     pub per_day: Vec<DayCost>,
+    /// The last 24 hours, hour by hour.
+    pub hourly: Hourly,
 }
 
-/// Costs over the last `days` days (today included).
-pub fn summary(conn: &mut Conn, days: i64) -> Result<CostSummary> {
-    let days = days.clamp(1, 3650);
-    let today = db::today(conn);
-    let from = today - days + 1;
+/// One hour's costs.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HourCost {
+    /// When the hour starts, in seconds since 1970 (on the learner's clock).
+    pub start: i64,
+    pub cost_usd: f64,
+    pub calls: i64,
+    pub features: Vec<FeatureCost>,
+}
 
-    let rows: Vec<(i64, String, Option<f64>)> = ai_costs::table
-        .filter(ai_costs::day.ge(from))
-        .select((ai_costs::day, ai_costs::feature, ai_costs::cost_usd))
-        .load(conn)?;
+/// The last 24 hours, to see within a day what a feature costs.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Hourly {
+    pub total_usd: f64,
+    /// Per feature, most expensive first.
+    pub features: Vec<FeatureCost>,
+    /// Hours with any activity, newest first.
+    pub per_hour: Vec<HourCost>,
+}
 
-    // Per day, per feature: the cost, how many requests, how many unpriced.
-    let mut per_day: Vec<DayCost> = Vec::new();
-    for (day, feature, cost) in rows {
-        let entry = match per_day.iter_mut().position(|d| d.day == day) {
-            Some(i) => &mut per_day[i],
+/// Costs grouped by a key (a day, an hour), each with its features, most
+/// expensive first; the groups newest (largest key) first.
+fn group(rows: Vec<(i64, String, Option<f64>)>) -> Vec<DayCost> {
+    let mut groups: Vec<DayCost> = Vec::new();
+    for (key, feature, cost) in rows {
+        let entry = match groups.iter().position(|d| d.day == key) {
+            Some(i) => &mut groups[i],
             None => {
-                per_day.push(DayCost { day, cost_usd: 0.0, calls: 0, features: Vec::new() });
-                per_day.last_mut().expect("just pushed")
+                groups.push(DayCost { day: key, cost_usd: 0.0, calls: 0, features: Vec::new() });
+                groups.last_mut().expect("just pushed")
             }
         };
         entry.cost_usd += cost.unwrap_or(0.0);
@@ -226,29 +241,77 @@ pub fn summary(conn: &mut Conn, days: i64) -> Result<CostSummary> {
         line.calls += 1;
         line.unpriced += i64::from(cost.is_none());
     }
-    per_day.sort_by(|a, b| b.day.cmp(&a.day));
+    groups.sort_by(|a, b| b.day.cmp(&a.day));
+    for group in &mut groups {
+        group.features.sort_by(|a, b| b.cost_usd.total_cmp(&a.cost_usd).then(a.feature.cmp(&b.feature)));
+    }
+    groups
+}
+
+/// The groups' features added up, most expensive first.
+fn per_feature(groups: &[DayCost]) -> Vec<FeatureCost> {
     let mut features: Vec<FeatureCost> = Vec::new();
-    for day in &mut per_day {
-        day.features.sort_by(|a, b| b.cost_usd.total_cmp(&a.cost_usd).then(a.feature.cmp(&b.feature)));
-        for cost in &day.features {
-            match features.iter_mut().find(|f| f.feature == cost.feature) {
-                Some(total) => {
-                    total.cost_usd += cost.cost_usd;
-                    total.calls += cost.calls;
-                    total.unpriced += cost.unpriced;
-                }
-                None => features.push(cost.clone()),
+    for cost in groups.iter().flat_map(|g| &g.features) {
+        match features.iter_mut().find(|f| f.feature == cost.feature) {
+            Some(total) => {
+                total.cost_usd += cost.cost_usd;
+                total.calls += cost.calls;
+                total.unpriced += cost.unpriced;
             }
+            None => features.push(cost.clone()),
         }
     }
     features.sort_by(|a, b| b.cost_usd.total_cmp(&a.cost_usd).then(b.calls.cmp(&a.calls)));
+    features
+}
+
+/// The last 24 hours up to `now`, hour by hour on the learner's clock.
+// Spec: AI-11
+fn hourly(conn: &mut Conn, now: i64) -> Result<Hourly> {
+    let offset = db::get_setting_i64(conn, "tz_offset_minutes", 0) * 60;
+    let rows: Vec<(i64, String, Option<f64>)> = ai_costs::table
+        .filter(ai_costs::created_at.gt(now - 24 * 3600))
+        .select((ai_costs::created_at, ai_costs::feature, ai_costs::cost_usd))
+        .load(conn)?;
+    let rows = rows
+        .into_iter()
+        .map(|(at, feature, cost)| (((at + offset).div_euclid(3600)) * 3600 - offset, feature, cost))
+        .collect();
+    let groups = group(rows);
+    let features = per_feature(&groups);
+    Ok(Hourly {
+        total_usd: features.iter().map(|f| f.cost_usd).sum(),
+        features,
+        per_hour: groups
+            .into_iter()
+            .map(|g| HourCost { start: g.day, cost_usd: g.cost_usd, calls: g.calls, features: g.features })
+            .collect(),
+    })
+}
+
+/// Costs over the last `days` days (today included).
+pub fn summary(conn: &mut Conn, days: i64) -> Result<CostSummary> {
+    let days = days.clamp(1, 3650);
+    let today = db::today(conn);
+    let from = today - days + 1;
+
+    let rows: Vec<(i64, String, Option<f64>)> = ai_costs::table
+        .filter(ai_costs::day.ge(from))
+        .select((ai_costs::day, ai_costs::feature, ai_costs::cost_usd))
+        .load(conn)?;
+
+    // Per day, per feature: the cost, how many requests, how many unpriced.
+    let per_day = group(rows);
+    let features = per_feature(&per_day);
 
     let total_usd = features.iter().map(|f| f.cost_usd).sum();
     let today_usd = per_day.iter().find(|d| d.day == today).map_or(0.0, |d| d.cost_usd);
     let all_time_usd: f64 =
         ai_costs::table.select(sum(ai_costs::cost_usd)).first::<Option<f64>>(conn)?.unwrap_or(0.0);
 
-    Ok(CostSummary { today, days, today_usd, total_usd, all_time_usd, features, per_day })
+    let hourly = hourly(conn, db::now_secs())?;
+
+    Ok(CostSummary { today, days, today_usd, total_usd, all_time_usd, features, per_day, hourly })
 }
 
 pub mod commands {
@@ -311,5 +374,51 @@ mod tests {
         assert_eq!(s.features[0].calls, 3);
         let speech = s.features.iter().find(|f| f.feature == SPEECH).unwrap();
         assert_eq!((speech.calls, speech.unpriced), (1, 1));
+    }
+
+    // Spec: AI-11
+    #[test]
+    fn sums_hour_by_hour_over_a_day() {
+        let path = std::env::temp_dir()
+            .join("learn-polish-tests")
+            .join(format!("costs-hourly-{}.db", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let conn = &mut db::open(&path).unwrap();
+        // Half an hour ahead of UTC, so hours start at :30 UTC.
+        db::set_setting(conn, "tz_offset_minutes", "30").unwrap();
+        let now = 1_000_000 * 3600 + 1800 + 600; // 10 minutes past a local hour
+        let at = |secs: i64, feature: &str, cost: Option<f64>| {
+            (
+                ai_costs::id.eq(CostId::new()),
+                ai_costs::day.eq(0),
+                ai_costs::feature.eq(feature.to_string()),
+                ai_costs::provider.eq("openrouter"),
+                ai_costs::cost_usd.eq(cost),
+                ai_costs::created_at.eq(secs),
+            )
+        };
+        diesel::insert_into(ai_costs::table)
+            .values(&vec![
+                at(now - 60, RADIO, Some(0.01)),
+                at(now - 500, RADIO, Some(0.02)),
+                at(now - 700, RADIO, Some(0.04)),
+                at(now - 2 * 3600, TUTOR, Some(0.1)),
+                at(now - 2 * 3600, SPEECH, None),
+                // Longer ago than a day: left out.
+                at(now - 25 * 3600, RADIO, Some(1.0)),
+            ])
+            .execute(conn)
+            .unwrap();
+
+        let h = hourly(conn, now).unwrap();
+        assert!((h.total_usd - 0.17).abs() < 1e-9);
+        let hour = now - 600;
+        let starts: Vec<i64> = h.per_hour.iter().map(|p| p.start).collect();
+        assert_eq!(starts, vec![hour, hour - 3600, hour - 2 * 3600], "newest first");
+        assert_eq!(h.per_hour[0].calls, 2);
+        assert!((h.per_hour[1].cost_usd - 0.04).abs() < 1e-9);
+        assert_eq!(h.features[0].feature, TUTOR);
+        let radio = h.features.iter().find(|f| f.feature == RADIO).unwrap();
+        assert_eq!(radio.calls, 3);
     }
 }

@@ -1698,6 +1698,20 @@ export const CostSummarySchema = z.object({
   features: z.array(FeatureCostSchema),
   /** Days with any AI use, newest first. */
   perDay: z.array(DayCostSchema),
+  /** The last 24 hours, hour by hour. */
+  hourly: z.object({
+    totalUsd: z.number(),
+    features: z.array(FeatureCostSchema),
+    /** Hours with any AI use, newest first; `start` in seconds since 1970. */
+    perHour: z.array(
+      z.object({
+        start: z.number(),
+        costUsd: z.number(),
+        calls: z.number(),
+        features: z.array(FeatureCostSchema),
+      }),
+    ),
+  }),
 });
 export type CostSummary = z.infer<typeof CostSummarySchema>;
 

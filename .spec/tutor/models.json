@@ -79,7 +79,16 @@
     },
     {
       "id": "AI-11",
-      "text": "Settings shows costs for today, the last 7, 30 and 90 days and all time, per feature and day by day."
+      "text": "Settings shows costs for today, the last 24 hours, the last 7, 30 and 90 days and all time, per feature, day by day, and hour by hour over the last 24 hours.",
+      "version": 2,
+      "history": [
+        {
+          "version": 1,
+          "text": "Settings shows costs for today, the last 7, 30 and 90 days and all time, per feature and day by day.",
+          "reason": "Days are too coarse to see within a day whether a change brought a feature's cost down.",
+          "date": "2026-12-01"
+        }
+      ]
     },
     {
       "id": "AI-12",
