@@ -309,8 +309,10 @@
   justify-content: space-between;
 }
 
-/* Settings → Diagnostics: raw log lines, wrapped to fit a phone. */
-.diagnostics-log {
+/* Settings → Diagnostics: raw log lines, wrapped to fit a phone. Also a
+   benchmark test's prompt and answer (Settings → AI → Benchmark). */
+.diagnostics-log,
+.bench-text {
   margin: 0;
   max-height: 420px;
   overflow: auto;
@@ -324,6 +326,10 @@
   line-height: 1.5;
   white-space: pre-wrap;
   word-break: break-all;
+}
+.bench-text {
+  word-break: normal;
+  overflow-wrap: anywhere;
 }
 
 /* A lesson's pictures, on its page. */

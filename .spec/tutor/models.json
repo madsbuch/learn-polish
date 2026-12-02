@@ -24,6 +24,17 @@
       "requirements": [
         "#AI-5"
       ]
+    },
+    {
+      "id": "US-AI-3",
+      "as": "a learner choosing a model for a job",
+      "want": "to see how a model did on each test, and why",
+      "soThat": "I can trust the scores and pick the right model",
+      "requirements": [
+        "#AI-12",
+        "#AI-14",
+        "#AI-15"
+      ]
     }
   ],
   "requirements": [
@@ -101,11 +112,31 @@
     },
     {
       "id": "AI-12",
-      "text": "A model can be benchmarked on the app's own jobs (Polish, tool use, following the prompts), scored by rules and not by another model; each run is kept with its time and cost."
+      "text": "A model can be benchmarked on the app's own jobs (Polish, the tutor's tools, following the prompts, the songwriter and example sentences, the radio's mixing agent), scored by rules and not by another model; each run is kept with its time and cost.",
+      "version": 2,
+      "history": [
+        {
+          "version": 1,
+          "text": "A model can be benchmarked on the app's own jobs (Polish, tool use, following the prompts), scored by rules and not by another model; each run is kept with its time and cost.",
+          "reason": "Twenty items on three jobs said little about a model, and the radio and the songwriter, which run on models of their own, were not tested.",
+          "date": "2026-12-02"
+        }
+      ],
+      "related": [
+        "music/radio#RADIO-2"
+      ]
     },
     {
       "id": "AI-13",
       "text": "Diagnostics keeps a log the learner can read and pass on, holding only the newest entries."
+    },
+    {
+      "id": "AI-14",
+      "text": "Every benchmark item can be opened to show what it looks for, what went wrong, everything the model was sent and everything it answered."
+    },
+    {
+      "id": "AI-15",
+      "text": "The benchmark gives each job the app's own prompts and tools with a fixed example learner, and answers the tools that only look from that example, so a model that looks before it acts is not marked down."
     }
   ],
   "related": [
