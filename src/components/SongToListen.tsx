@@ -47,7 +47,7 @@ export function useSongItem(songId: SongId | null): { item: TakeItem | null; loa
 /** Plays or pauses one song, starting it if something else is playing. */
 export function playSong(item: TakeItem, isCurrent: boolean) {
   if (isCurrent) toggle();
-  else playQueue(libraryQueue([item.song], item.track), 0);
+  else playQueue(libraryQueue([item.song], item.track), 0, { source: { source: "lesson" } });
 }
 
 /**

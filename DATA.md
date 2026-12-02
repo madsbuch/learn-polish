@@ -21,7 +21,8 @@ change to the schema follows these.
   thing is in a scene lesson's picture, `pnl_` a story lesson's panel, `att_` an answer in the learning log, `ev_` a
   learning event, `gr_` a grammar tag (`grammar.rs`: derived from its key, kept
   in the code, not a table), `tp_` a topic (`topics.rs`: derived from its key, kept in the
-  code, not a table), `brg_` a radio bridge (`radio.rs`). A new table gets a new prefix, added
+  code, not a table), `brg_` a radio bridge (`radio.rs`), `lis_` a listen
+  (`listening.rs`). A new table gets a new prefix, added
   to `ids.rs` and here.
 - **Each kind has its own type**: `LessonId`, `CourseId`, … in Rust; branded
   strings (`LessonIdSchema`) in `src/lib/schemas.ts`. Only a correctly tagged id
@@ -67,6 +68,16 @@ change to the schema follows these.
   `stamp_mastered`), by the device that made it, never updated: append-only
   and per device like `attempts`, with no foreign keys. Not backfilled: a lesson's points from before
   it are shown as one starting line.
+- **The listening log** (`listens`, schema 21, ids `lis_`): one row per
+  listen to a take or a radio bridge, on any player — when it started and
+  last played, how many seconds were heard (skipping ahead is not
+  hearing), how far in it got, how it ended, where it was started from and
+  what played it. Written when the listen starts, by the device that plays
+  it, and brought up to date as it plays (so one cut short by the app
+  closing keeps what it got to); only that device ever writes it, so
+  nothing conflicts. No foreign keys: it outlives its take. A take's
+  `play_count` and `last_played_at` go on as before; plays from before
+  schema 21 are only there (no backfill).
 - **No ids inside stored text** unless they are TypeIDs: JSON in a column
   (a tutor message's actions, a song's origin, the day's list) holds TypeIDs
   only, never positions or integers.

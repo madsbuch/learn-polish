@@ -52,6 +52,7 @@ pub const KINDS: &[(&str, &str)] = &[
     ("gr", "grammar tag"),
     ("tp", "topic"),
     ("brg", "radio bridge"),
+    ("lis", "listen"),
 ];
 
 /// What an id names, by its prefix ("a lesson"), if it is a known kind.
@@ -319,6 +320,9 @@ typed_id!(/// A topic from the built-in ontology (topics.rs): derived from its k
     TopicId, TopicIdSql, "tp");
 typed_id!(/// A spoken bridge between two items of the radio's programme (radio.rs).
     BridgeId, BridgeIdSql, "brg");
+typed_id!(/// One listen to a take or a radio bridge (listening.rs): written by
+    /// the device that played it.
+    ListenId, ListenIdSql, "lis");
 
 #[cfg(test)]
 mod tests {

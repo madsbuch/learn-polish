@@ -39,6 +39,7 @@ mod session;
 mod songs;
 mod podcasts;
 mod radio;
+mod listening;
 mod news;
 mod offline;
 mod speech;
@@ -195,6 +196,11 @@ pub fn run() {
                 // Lessons built on Wikipedia, checked against it every three months.
                 wiki::check_due_in_background(app);
             });
+            // Every listen on the phone's own player, with the screen off too.
+            // Spec: PLAY-13
+            if cfg!(target_os = "android") {
+                listening::spawn_phone_watch(app.handle().clone());
+            }
             Ok(())
         })
         // Back in front (a phone's app resumed, a computer's window focused):
@@ -370,6 +376,8 @@ pub fn run() {
             radio::radio_state,
             radio::radio_queued,
             radio::radio_bridge_played,
+            listening::listen_observe,
+            listening::listen_source,
             cast::cast_command,
             cast::cast_set_repeat,
             cast::cast_state,

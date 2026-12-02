@@ -886,6 +886,20 @@ fn spawn_poller(app: AppHandle, generation: u64) {
                         }
                         None => {}
                     }
+                    // Spec: PLAY-11, PLAY-13
+                    let seen = crate::listening::Observation {
+                        id: state.track_id.filter(|_| !state.detached).map(|id| id.to_string()).unwrap_or_default(),
+                        position: state.position,
+                        duration: state.duration,
+                        playing: state.playing,
+                        ended: false,
+                    };
+                    let _ = crate::listening::observe(
+                        &mut db.lock(),
+                        crate::listening::SPEAKER,
+                        crate::listening::now_ms(),
+                        &seen,
+                    );
                     let _ = app.emit("cast://state", Some(state));
                 }
                 Err(_) => {
@@ -903,6 +917,7 @@ fn spawn_poller(app: AppHandle, generation: u64) {
 }
 
 fn end_session(app: &AppHandle) {
+    let _ = crate::listening::stopped(&mut app.state::<Db>().lock(), crate::listening::SPEAKER);
     {
         let sessions = sessions(app);
         let mut guard = sessions.0.lock().unwrap_or_else(|e| e.into_inner());

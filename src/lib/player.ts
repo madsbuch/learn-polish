@@ -19,7 +19,7 @@ import { platform } from "@tauri-apps/plugin-os";
 import { fileUrl } from "./files";
 import { api, errorMessage } from "./api";
 import { logCause } from "./log";
-import type { Bridge, CastDevice, CastState, PlayableId, Song, SongTrack, TrackId } from "./schemas";
+import type { Bridge, CastDevice, CastState, PlayableId, PlaylistId, Song, SongTrack, TrackId } from "./schemas";
 import { onEvent } from "./events";
 import { CastStateSchema, NativePlayerStateSchema, PlatformSchema } from "./schemas";
 
@@ -43,6 +43,11 @@ export type QueueItem = TakeItem | BridgeItem;
 
 /** Who started the queue: the library (a song, a playlist…) or the radio. */
 export type QueueOwner = "library" | "radio";
+
+/** Where a queue was started from, for the listening log (PLAY-11). */
+export type QueueSource =
+  | { source: "song" | "library" | "lesson" | "radio" }
+  | { source: "playlist"; playlistId: PlaylistId };
 
 export function isBridge(item: QueueItem): item is BridgeItem {
   return item.bridge !== undefined;
@@ -152,6 +157,36 @@ function maybeCount(item: QueueItem | undefined, position: number, duration: num
   }
 }
 
+// ------------------------------------------------------------ listening log
+
+/** When the web player last told the core how far it is. */
+let lastReport = 0;
+
+/**
+ * Tells the core what the computer's web player is doing, for the listening
+ * log: on every change, and every few seconds while it plays. The phone's
+ * player and a speaker are followed by the core itself, the phone's with the
+ * screen off too.
+ */
+// Spec: PLAY-11, PLAY-13
+function report(ended = false, force = false) {
+  if (isAndroid || state.cast) return;
+  const now = performance.now();
+  if (!force && !ended && now - lastReport < 5000) return;
+  lastReport = now;
+  const item = state.queue[state.index];
+  const el = audio;
+  void api
+    .listenObserve({
+      id: item ? String(itemId(item)) : "",
+      position: el ? el.currentTime : 0,
+      duration: el && Number.isFinite(el.duration) ? el.duration : 0,
+      playing: el ? !el.paused : false,
+      ended,
+    })
+    .catch(() => {});
+}
+
 // ------------------------------------------------------------------- native
 
 let nativeListening = false;
@@ -211,8 +246,16 @@ function element(): HTMLAudioElement {
   el.preload = "auto";
   // While a speaker plays, the local element's late events must not
   // overwrite the speaker's state (pausing it fires "pause" afterwards).
-  el.addEventListener("play", () => !state.cast && set({ playing: true }));
-  el.addEventListener("pause", () => !state.cast && set({ playing: false }));
+  el.addEventListener("play", () => {
+    if (state.cast) return;
+    set({ playing: true });
+    report(false, true);
+  });
+  el.addEventListener("pause", () => {
+    if (state.cast) return;
+    set({ playing: false });
+    report(false, true);
+  });
   el.addEventListener("loadedmetadata", () => {
     if (!state.cast) set({ duration: Number.isFinite(el.duration) ? el.duration : 0 });
   });
@@ -220,9 +263,11 @@ function element(): HTMLAudioElement {
     if (state.cast) return;
     set({ position: el.currentTime });
     maybeCount(state.queue[state.index], el.currentTime, el.duration);
+    report();
   });
   el.addEventListener("ended", () => {
     if (state.cast) return;
+    report(true);
     const repeat = effectiveRepeat();
     if (repeat === "one") {
       el.currentTime = 0;
@@ -328,14 +373,26 @@ function nativeItem(item: QueueItem) {
   };
 }
 
+/** Where the queue that plays now was started from. */
+let source: QueueSource = { source: "library" };
+
 /** Starts `queue` at `index` — on the speaker if casting, else on the phone. */
 export function playQueue(
   queue: QueueItem[],
   index = 0,
-  options?: { shuffle?: boolean; owner?: QueueOwner },
+  options?: { shuffle?: boolean; owner?: QueueOwner; source?: QueueSource },
 ) {
   if (queue.length === 0) return;
   const shuffle = options?.shuffle ?? false;
+  // Spec: PLAY-11
+  source = options?.source ?? { source: options?.owner === "radio" ? "radio" : "library" };
+  void api
+    .listenSource({
+      source: source.source,
+      playlistId: source.source === "playlist" ? source.playlistId : null,
+      shuffled: shuffle,
+    })
+    .catch(() => {});
   const ordered = shuffle ? shuffled(queue, index) : queue;
   const start = shuffle ? 0 : index;
   counted = null;
@@ -424,7 +481,7 @@ export function previous() {
 /** Jumps to another song in the current queue. */
 export function skipTo(index: number) {
   if (index < 0 || index >= state.queue.length) return;
-  if (state.cast) playQueue(state.queue, index);
+  if (state.cast) playQueue(state.queue, index, { owner: state.owner, source });
   else if (isAndroid) {
     set({ index, position: 0 });
     void native("skip_to", { index });
@@ -539,6 +596,10 @@ export function stopPlayback() {
   if (state.cast) void castCommand("stop");
   if (isAndroid) void native("stop");
   audio?.pause();
+  if (!isAndroid && !state.cast) {
+    lastReport = performance.now();
+    void api.listenObserve({ id: "", position: 0, duration: 0, playing: false, ended: false }).catch(() => {});
+  }
   set({ queue: [], index: -1, playing: false, position: 0, duration: 0, cast: null, owner: "library" });
 }
 

@@ -222,7 +222,7 @@ mod legacy {
     }
 }
 
-pub(crate) const SCHEMA_VERSION: i64 = 20;
+pub(crate) const SCHEMA_VERSION: i64 = 21;
 
 /// The schema up to version 6 (integer ids): what an older database is
 /// brought to before it is converted to version 7 (upgrade_v7.rs).
@@ -785,6 +785,9 @@ fn migrate(conn: &mut Conn) -> Result<()> {
     // calls (tutor.rs). Answers from before have neither.
     add_column(conn, "tutor_messages", "model", "TEXT")?;
     add_column(conn, "tutor_messages", "tool_calls", "TEXT")?;
+    // Version 21: every listen (listens, listening.rs) — a new table, made
+    // by the schema above. It starts now: plays from before are only counted
+    // on their take (no backfill).
     // The raw log's filters (rawlog.rs), on columns the ALTERs above add.
     conn.batch_execute(
         "CREATE INDEX IF NOT EXISTS attempts_at ON attempts(at);
@@ -1874,7 +1877,7 @@ mod tests {
             vault_revocations, speech_clips, wiki_sources, lessons, course_lessons, course_words, course_sentences, course_lines, checkins,
             checkin_messages, tutor_conversations, tutor_messages, songs, song_tracks, playlists,
             playlist_tracks, ai_costs, memories, word_examples, xp_log, scenes, scene_spots, stories,
-            story_panels, attempts, learning_events, mastery_log, bridges,
+            story_panels, attempts, learning_events, mastery_log, bridges, listens,
         );
     }
 }

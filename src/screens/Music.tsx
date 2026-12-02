@@ -43,6 +43,7 @@ import {
   syncLibrary,
   toggle,
   usePlayer,
+  type QueueSource,
   type TakeItem,
 } from "../lib/player";
 import type { Playlist, PlaylistId, Settings, Song, SongId, SourceId, TrackId, WikiSource } from "../lib/schemas";
@@ -501,12 +502,12 @@ export function SongScreen({ songId }: { songId: SongId }) {
 }
 
 /** Play and Shuffle for a list of takes. */
-function PlayButtons({ queue }: { queue: TakeItem[] }) {
+function PlayButtons({ queue, source }: { queue: TakeItem[]; source: QueueSource }) {
   if (queue.length === 0) return null;
   return (
     <Inline gap={2}>
       <div className="grow">
-        <Button variant="primary" wide icon={<PlayerIcon.play size={16} />} onClick={() => playQueue(queue, 0)}>
+        <Button variant="primary" wide icon={<PlayerIcon.play size={16} />} onClick={() => playQueue(queue, 0, { source })}>
           Play
         </Button>
       </div>
@@ -514,7 +515,7 @@ function PlayButtons({ queue }: { queue: TakeItem[] }) {
         <Button
           wide
           icon={<PlayerIcon.shuffle />}
-          onClick={() => playQueue(queue, Math.floor(Math.random() * queue.length), { shuffle: true })}
+          onClick={() => playQueue(queue, Math.floor(Math.random() * queue.length), { shuffle: true, source })}
         >
           Shuffle
         </Button>
@@ -631,7 +632,7 @@ function SongList({
 
   return (
     <Stack gap={4}>
-      {selecting ? null : <PlayButtons queue={queue} />}
+      {selecting ? null : <PlayButtons queue={queue} source={{ source: "library" }} />}
 
       <Section
         title={selecting ? `${selected.size} selected` : plural(songs.length, "song")}
@@ -701,7 +702,7 @@ function SongList({
                 key={song.id}
                 item={item}
                 subtitle={`${describe(song)} · ${formatTime(item.track.duration)}`}
-                onPlay={() => playQueue(queue, index)}
+                onPlay={() => playQueue(queue, index, { source: { source: "library" } })}
                 trailing={
                   <IconButton icon={<MoreIcon />} label={`More about ${song.title}`} onClick={() => onOpen(song.id)} />
                 }
@@ -783,7 +784,7 @@ function SongPage({
     }
     const queue = libraryQueue(library, item.track);
     const start = queue.findIndex((entry) => entry.track.id === item.track.id);
-    playQueue(start >= 0 ? queue : [item], Math.max(0, start));
+    playQueue(start >= 0 ? queue : [item], Math.max(0, start), { source: { source: "song" } });
   }
 
   return (
@@ -1060,7 +1061,7 @@ function PlaylistPage({
 
   return (
     <>
-      <PlayButtons queue={queue} />
+      <PlayButtons queue={queue} source={{ source: "playlist", playlistId: playlist.id }} />
 
       <Section title={plural(rows.length, "song")}>
         {rows.length === 0 ? (
@@ -1076,7 +1077,7 @@ function PlaylistPage({
                 key={entry.id}
                 item={item}
                 subtitle={`Take ${item.track.ord + 1} · ${formatTime(item.track.duration)}`}
-                onPlay={() => playQueue(queue, index)}
+                onPlay={() => playQueue(queue, index, { source: { source: "playlist", playlistId: playlist.id } })}
                 trailing={
                   <>
                     <IconButton

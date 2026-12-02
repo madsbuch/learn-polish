@@ -525,6 +525,33 @@ diesel::table! {
 }
 
 diesel::table! {
+    /// Every listen to a take or a radio bridge (listening.rs).
+    use diesel::sql_types::*;
+    use crate::ids::*;
+
+    listens (id) {
+        id -> ListenIdSql,
+        started_at -> BigInt,
+        ended_at -> BigInt,
+        day -> BigInt,
+        device -> DeviceIdSql,
+        item_kind -> Text,
+        item_id -> Text,
+        song_id -> Nullable<SongIdSql>,
+        source -> Text,
+        playlist_id -> Nullable<PlaylistIdSql>,
+        shuffled -> BigInt,
+        player -> Text,
+        duration -> Double,
+        from_position -> Double,
+        furthest -> Double,
+        heard -> Double,
+        ended_by -> Text,
+        finished -> BigInt,
+    }
+}
+
+diesel::table! {
     use diesel::sql_types::*;
     use crate::ids::*;
 
@@ -938,6 +965,7 @@ diesel::allow_tables_to_appear_in_same_query!(
     songs,
     song_tracks,
     bridges,
+    listens,
     playlists,
     playlist_tracks,
     ai_costs,

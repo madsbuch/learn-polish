@@ -105,7 +105,11 @@ this file says why.
    what each did.
 7. **The day's five** (`daily_ids`, `daily_day`) sync: both devices show the
    same lessons; if both chose a list while apart, the later wins.
-8. **No backfill of the learner's content.** Schema 8 records the rows already
+8. **The listening log** (`listens`, schema 21) syncs like the learning
+   log: each row is written only by the device that played the listen. It
+   is brought up to date while the listen goes on, so it changes, but never
+   on two devices.
+9. **No backfill of the learner's content.** Schema 8 records the rows already
    there as this device's first version of them (bookkeeping, not content).
 
 ## Transport (as Tally)

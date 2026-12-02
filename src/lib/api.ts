@@ -611,6 +611,12 @@ export const api = {
   radioState: () => call(RadioStateSchema, "radio_state"),
   radioQueued: (seconds: number) => run("radio_queued", { seconds }),
   radioBridgePlayed: (bridgeId: BridgeId) => run("radio_bridge_played", { bridgeId }),
+  /** What the computer's player is doing, for the listening log. */
+  listenObserve: (observation: { id: string; position: number; duration: number; playing: boolean; ended: boolean }) =>
+    run("listen_observe", { observation }),
+  /** Where the queue that plays now was started from. */
+  listenSource: (source: { source: string; playlistId: PlaylistId | null; shuffled: boolean }) =>
+    run("listen_source", { source }),
   castCommand: (action: string, value?: number) =>
     run("cast_command", { action, value }),
   castSetRepeat: (repeat: string) => run("cast_set_repeat", { repeat }),

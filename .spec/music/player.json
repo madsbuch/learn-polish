@@ -15,6 +15,17 @@
         "#PLAY-4",
         "#PLAY-9"
       ]
+    },
+    {
+      "id": "US-PLAY-2",
+      "as": "a learner whose radio and library should learn what I like",
+      "want": "every listen kept: when, how much and from where",
+      "soThat": "what is popular, what was skipped and what has not played for a while can be told",
+      "requirements": [
+        "#PLAY-11",
+        "#PLAY-12",
+        "#PLAY-13"
+      ]
     }
   ],
   "requirements": [
@@ -57,6 +68,36 @@
     {
       "id": "PLAY-10",
       "text": "The repeat mode is a setting of the device and does not sync."
+    },
+    {
+      "id": "PLAY-11",
+      "text": "Every listen to a take or a radio bridge is kept: when it started and ended, how many seconds of it were heard, how far into it it got, how it ended (played to the end, moved on, stopped or left paused), where it was started from (a song, the library, a playlist, a lesson or the radio, shuffled or not) and on what (the computer, the phone or a speaker).",
+      "related": [
+        "music/radio#RADIO-22"
+      ]
+    },
+    {
+      "id": "PLAY-12",
+      "text": "A listen counts as played to the end once it got `listen.finished` of the way in; one left paused for longer than `listen.pause` has ended, and playing on starts a new one."
+    },
+    {
+      "id": "PLAY-13",
+      "text": "Listens are kept on every player, with the screen off too, are never changed by another device and outlive the take they were of."
+    }
+  ],
+  "values": [
+    {
+      "id": "listen.finished",
+      "type": "number",
+      "value": 0.9,
+      "description": "How far into a take or bridge a listen must get to count as played to the end, as a share of its length."
+    },
+    {
+      "id": "listen.pause",
+      "type": "number",
+      "value": 10,
+      "unit": "minutes",
+      "description": "How long a listen may be left paused before it has ended."
     }
   ],
   "related": [

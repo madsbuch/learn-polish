@@ -305,6 +305,48 @@ CREATE TABLE IF NOT EXISTS bridges (
 
 CREATE INDEX IF NOT EXISTS bridges_song ON bridges(song_id);
 
+-- Every listen to a take or a radio bridge (listening.rs, schema 21):
+-- written when it starts by the device that plays it, brought up to date as
+-- it plays and finished when it ends. Only that device ever writes it, so
+-- nothing conflicts when it syncs. No foreign keys: a listen outlives the
+-- take it was of.
+CREATE TABLE IF NOT EXISTS listens (
+    id            TEXT PRIMARY KEY NOT NULL,
+    -- When it started and when it last played (milliseconds since 1970),
+    -- the learner's day it started on, and the device.
+    started_at    INTEGER NOT NULL,
+    ended_at      INTEGER NOT NULL,
+    day           INTEGER NOT NULL,
+    device        TEXT    NOT NULL,
+    -- take | bridge, its id, and a take's song.
+    item_kind     TEXT    NOT NULL,
+    item_id       TEXT    NOT NULL,
+    song_id       TEXT,
+    -- Where it was started from (listening::SOURCES: song, library,
+    -- playlist, lesson, radio), the playlist, and whether it was shuffled.
+    source        TEXT    NOT NULL DEFAULT '',
+    playlist_id   TEXT,
+    shuffled      INTEGER NOT NULL DEFAULT 0,
+    -- What played it: computer | phone | speaker.
+    player        TEXT    NOT NULL,
+    -- In seconds: its length, where the listen began in it, how far into it
+    -- it got, and how much of it was heard (skipping ahead is not hearing).
+    duration      REAL    NOT NULL DEFAULT 0,
+    from_position REAL    NOT NULL DEFAULT 0,
+    furthest      REAL    NOT NULL DEFAULT 0,
+    heard         REAL    NOT NULL DEFAULT 0,
+    -- How it ended: end (the audio ran out) | next (another item) | stopped
+    -- | paused (left paused past listen.pause); '' while it plays, or when
+    -- the app was closed while it played.
+    ended_by      TEXT    NOT NULL DEFAULT '',
+    -- Whether it got listen.finished of the way in.
+    finished      INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS listens_item ON listens(item_id, started_at);
+CREATE INDEX IF NOT EXISTS listens_song ON listens(song_id, started_at);
+CREATE INDEX IF NOT EXISTS listens_day ON listens(day);
+
 CREATE TABLE IF NOT EXISTS playlists (
     id         TEXT PRIMARY KEY NOT NULL,
     name       TEXT    NOT NULL,
