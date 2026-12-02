@@ -273,6 +273,7 @@ pub fn run() {
             costs::ai_usage,
             bench::bench_run,
             bench::bench_runs,
+            bench::bench_item,
             bench::bench_delete,
             examiner::writing_hint,
             examples::word_examples,

@@ -50,6 +50,17 @@ pub fn missing(conn: &mut Conn, lesson_ids: &[LessonId]) -> Result<Vec<WordId>> 
         .collect())
 }
 
+/// What the AI is asked for a word's examples (also by the benchmark).
+pub(crate) fn prompt(pl: &str, pos: &str, en: &str) -> String {
+    format!(
+        "A beginner learning Polish just got this word wrong: \"{pl}\" ({pos}) — \"{en}\".\n\
+         Write two short, natural, everyday Polish sentences (A1–A2, at most 8 words each) that \
+         use it in the meaning \"{en}\", each with its English translation. Use the word in \
+         different contexts, in the form shown where natural. Reply with only JSON: \
+         {{\"examples\": [{{\"pl\": \"…\", \"en\": \"…\"}}, {{\"pl\": \"…\", \"en\": \"…\"}}]}}"
+    )
+}
+
 /// A word's examples: the stored ones, or made now by the AI and stored.
 /// `None` when they cannot be made (no key or model, or the reply could not
 /// be read): nothing is stored then, so the AI can try next time.
@@ -69,13 +80,7 @@ pub async fn make(db: &Db, word_id: WordId) -> Result<Option<Vec<Example>>> {
     }
     let (pl, en, pos) = &word;
     let Some((key, model)) = ai else { return Ok(None) };
-    let prompt = format!(
-        "A beginner learning Polish just got this word wrong: \"{pl}\" ({pos}) — \"{en}\".\n\
-         Write two short, natural, everyday Polish sentences (A1–A2, at most 8 words each) that \
-         use it in the meaning \"{en}\", each with its English translation. Use the word in \
-         different contexts, in the form shown where natural. Reply with only JSON: \
-         {{\"examples\": [{{\"pl\": \"…\", \"en\": \"…\"}}, {{\"pl\": \"…\", \"en\": \"…\"}}]}}"
-    );
+    let prompt = prompt(pl, pos, en);
     let Ok(reply) = crate::ai::complete_json(&key, &model, &[Wire::user(prompt)], 3000).await else { return Ok(None) };
     #[derive(Deserialize)]
     struct Reply {

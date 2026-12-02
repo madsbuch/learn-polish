@@ -456,7 +456,7 @@ pub fn parse_draft(reply: &str) -> Result<SongDraft> {
     draft
 }
 
-fn read_draft(reply: &str) -> Result<SongDraft> {
+pub(crate) fn read_draft(reply: &str) -> Result<SongDraft> {
     let start = reply.find('{');
     let end = reply.rfind('}');
     let (Some(start), Some(end)) = (start, end) else {
@@ -561,7 +561,7 @@ pub(crate) fn requirements_text(requirements: &str) -> String {
     }
 }
 
-fn songwriter_messages(request: &DraftRequest, context: &SongContext, length: &str) -> Vec<ai::Wire> {
+pub(crate) fn songwriter_messages(request: &DraftRequest, context: &SongContext, length: &str) -> Vec<ai::Wire> {
     let mut brief = String::new();
     if let Some(previous) = &request.previous {
         brief.push_str("Here is the current draft:\n");

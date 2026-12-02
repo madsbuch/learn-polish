@@ -1772,16 +1772,41 @@ export const FeatureUsageSchema = z.object({
 });
 export type FeatureUsage = z.infer<typeof FeatureUsageSchema>;
 
+/** The parts of the benchmark. */
+export const BenchPartSchema = z.enum(["polish", "tools", "rules", "writing", "radio"]);
+
 /** One benchmark item's outcome. */
 export const BenchItemSchema = z.object({
-  part: z.enum(["polish", "tools", "rules"]),
+  part: BenchPartSchema,
   name: z.string(),
   /** 0–1. */
   score: z.number(),
   note: z.string(),
   answer: z.string(),
+  /** What the item looks for; empty on runs from before it was kept. */
+  expect: z.string(),
 });
 export type BenchItem = z.infer<typeof BenchItemSchema>;
+
+/** One part's score in a run. */
+export const BenchPartScoreSchema = z.object({
+  key: BenchPartSchema,
+  label: z.string(),
+  score: z.number(),
+});
+
+/** One message an item sent: "tools" lists the tools it offered. */
+export const BenchSaidSchema = z.object({
+  role: z.string(),
+  text: z.string(),
+});
+
+/** One benchmark item in full: what it sent and what came back. */
+export const BenchItemDetailSchema = z.object({
+  prompt: z.array(BenchSaidSchema),
+  reply: z.string(),
+});
+export type BenchItemDetail = z.infer<typeof BenchItemDetailSchema>;
 
 /** A benchmark run on one model. */
 export const BenchRunSchema = z.object({
@@ -1792,7 +1817,9 @@ export const BenchRunSchema = z.object({
   polish: z.number(),
   tools: z.number(),
   rules: z.number(),
-  /** Average seconds per reply. */
+  /** Every part the run has items in, in order. */
+  parts: z.array(BenchPartScoreSchema),
+  /** Average seconds per item. */
   seconds: z.number(),
   costUsd: z.number().nullable(),
   items: z.array(BenchItemSchema),
