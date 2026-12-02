@@ -17,8 +17,14 @@
 //!
 //! New check-ins are **spread**: a lesson lands on the lightest day near its
 //! target, so they don't bunch up.
+//!
+//! The list is noted in Diagnostics when it is chosen, when another device's
+//! choice replaces it, and when a lesson in it is no longer due without
+//! having been done today (its go reached this device after the list was
+//! chosen): the trail that tells why a lesson is, or still is, in the list.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::sync::Mutex;
 
 use diesel::prelude::*;
 use diesel::upsert::excluded;
@@ -230,6 +236,8 @@ fn todays_list(conn: &mut Conn, today: i64) -> Result<Vec<LessonId>> {
                 lessons::table.filter(lessons::id.eq_any(&ids)).count().get_result(conn)?
             };
             if known > 0 {
+                // Spec: TODAY-12
+                watch_kept(conn, today, &ids);
                 return Ok(ids);
             }
         }
@@ -253,24 +261,167 @@ fn todays_list(conn: &mut Conn, today: i64) -> Result<Vec<LessonId>> {
         let (gb, kb) = importance(b, today);
         ga.cmp(&gb).then(ka.total_cmp(&kb)).then(a.id.cmp(&b.id))
     });
-    let mut ids = done_today;
-    ids.extend(due.iter().take(size - ids.len()).map(|l| l.id));
-    if ids.len() < size {
+    // Each with why it is in the list (for Diagnostics).
+    let mut chosen: Vec<(LessonId, &str)> = done_today.into_iter().map(|id| (id, "done today")).collect();
+    let room = size - chosen.len();
+    chosen.extend(due.iter().take(room).map(|l| (l.id, if importance(l, today).0 == 0 { "slipping" } else { "due" })));
+    if chosen.len() < size {
         let playing: HashSet<LessonId> =
-            in_play(conn)?.into_iter().map(|l| l.id).filter(|id| !ids.contains(id)).collect();
-        ids.extend(new_lessons(conn, &playing, (size - ids.len()).min(MAX_NEW))?);
+            in_play(conn)?.into_iter().map(|l| l.id).filter(|id| !chosen.iter().any(|c| c.0 == *id)).collect();
+        chosen.extend(new_lessons(conn, &playing, (size - chosen.len()).min(MAX_NEW))?.into_iter().map(|id| (id, "new")));
     }
-    if ids.len() < size && MAX_REVIEWS > 0 {
-        ids.extend(review_due(conn, today, &ids)?);
+    if chosen.len() < size && MAX_REVIEWS > 0 {
+        let taken: Vec<LessonId> = chosen.iter().map(|c| c.0).collect();
+        chosen.extend(review_due(conn, today, &taken)?.map(|id| (id, "review")));
     }
+    let ids: Vec<LessonId> = chosen.iter().map(|c| c.0).collect();
     // Kept for the day — but not an empty list (nothing to keep: it is
     // chosen again next time), and not while this device is still catching
     // up with its vault (see `catching_up`).
     if !ids.is_empty() && !catching_up(conn)? {
         db::set_setting(conn, "daily_ids", &serde_json::to_string(&ids)?)?;
         db::set_setting(conn, "daily_day", &today.to_string())?;
+        // Spec: TODAY-12
+        note_chosen(conn, today, &chosen);
     }
     Ok(ids)
+}
+
+/// What this run of the app has seen of the day's list: the list, and the
+/// lessons in it already noted as no longer due — so each is noted once.
+struct Watch {
+    day: i64,
+    seen: Vec<LessonId>,
+    stale: HashSet<LessonId>,
+}
+
+static WATCH: Mutex<Option<Watch>> = Mutex::new(None);
+
+/// A listed lesson's schedule: id, due day, last day, when mastered.
+type Listed = (LessonId, Option<i64>, Option<i64>, Option<i64>);
+
+/// Runs `f` on this run's watch of `today`'s list, started afresh on a new day.
+fn watching<T>(today: i64, f: impl FnOnce(&mut Watch) -> T) -> T {
+    let mut watch = WATCH.lock().unwrap_or_else(|e| e.into_inner());
+    let watch = match watch.as_mut() {
+        Some(w) if w.day == today => w,
+        _ => watch.insert(Watch { day: today, seen: Vec::new(), stale: HashSet::new() }),
+    };
+    f(watch)
+}
+
+/// A day as the learner reads it: 2026-12-02.
+fn date(day: i64) -> String {
+    let (year, month, date) = crate::commands::civil_date(day);
+    format!("{year}-{month:02}-{date:02}")
+}
+
+/// Lessons' titles, by id.
+fn titles(conn: &mut Conn, ids: &[LessonId]) -> HashMap<LessonId, String> {
+    lessons::table
+        .filter(lessons::id.eq_any(ids))
+        .select((lessons::id, lessons::title))
+        .load::<(LessonId, String)>(conn)
+        .map(|rows| rows.into_iter().collect())
+        .unwrap_or_default()
+}
+
+/// When this device last synced in full with another, if it has others.
+fn last_whole_sync(conn: &mut Conn) -> String {
+    #[derive(diesel::QueryableByName)]
+    struct Last {
+        #[diesel(sql_type = diesel::sql_types::BigInt)]
+        peers: i64,
+        #[diesel(sql_type = diesel::sql_types::Nullable<diesel::sql_types::Text>)]
+        at: Option<String>,
+    }
+    match diesel::sql_query("SELECT count(*) AS peers, max(last_complete_at) AS at FROM sync_peers").get_result::<Last>(conn) {
+        Ok(Last { peers: 0, .. }) => "This device syncs with no other.".into(),
+        Ok(Last { at: Some(at), .. }) => format!("Its last whole sync with another device was at {at}."),
+        Ok(Last { at: None, .. }) => "It has never synced in full with another device.".into(),
+        Err(e) => format!("Its last sync could not be read: {e}."),
+    }
+}
+
+/// Notes a list this device just chose, each lesson with why it is in it.
+fn note_chosen(conn: &mut Conn, today: i64, chosen: &[(LessonId, &str)]) {
+    let ids: Vec<LessonId> = chosen.iter().map(|c| c.0).collect();
+    let names = titles(conn, &ids);
+    let listed: Vec<String> =
+        chosen.iter().map(|(id, why)| format!("“{}” ({why})", names.get(id).map_or("?", String::as_str))).collect();
+    let sync = last_whole_sync(conn);
+    crate::diagnostics::note("today", format!("Today's lessons for {} chosen on this device: {}. {sync}", date(today), listed.join(", ")));
+    watching(today, |w| {
+        w.seen = ids;
+        w.stale.clear();
+    });
+}
+
+/// Notes a kept list that isn't the one this run last saw: another device
+/// chose it, and its choice won.
+fn watch_kept(conn: &mut Conn, today: i64, ids: &[LessonId]) {
+    let replaced = watching(today, |w| {
+        let replaced = !w.seen.is_empty() && w.seen != ids;
+        w.seen = ids.to_vec();
+        replaced
+    });
+    if replaced {
+        let names = titles(conn, ids);
+        let listed: Vec<String> = ids.iter().map(|id| format!("“{}”", names.get(id).map_or("?", String::as_str))).collect();
+        crate::diagnostics::note(
+            "today",
+            format!("Today's lessons for {} were replaced by another device's choice: {}.", date(today), listed.join(", ")),
+        );
+    }
+}
+
+/// Whether any of a lesson's words or sentences are due for review by `today`.
+fn words_due(conn: &mut Conn, id: LessonId, today: i64) -> bool {
+    #[derive(diesel::QueryableByName)]
+    struct Found {
+        #[diesel(sql_type = diesel::sql_types::BigInt)]
+        n: i64,
+    }
+    diesel::sql_query(
+        "SELECT count(*) AS n FROM reviews r
+         JOIN (SELECT w.id AS item_id, 'word' AS kind FROM words w WHERE w.lesson_id = ?1
+               UNION ALL SELECT s.id, 'sentence' FROM sentences s WHERE s.lesson_id = ?1) i
+           ON r.kind = i.kind AND r.item_id = i.item_id
+         WHERE r.due_day <= ?2",
+    )
+    .bind::<diesel::sql_types::Text, _>(id.to_string())
+    .bind::<diesel::sql_types::BigInt, _>(today)
+    .get_result::<Found>(conn)
+    .is_ok_and(|f| f.n > 0)
+}
+
+/// Notes, once a run, each lesson left in today's list that nothing would
+/// choose now: not due till later, yet not done today, and not a mastered
+/// lesson with words due for review. Its go was had elsewhere, or reached
+/// this device, after the list was chosen.
+fn note_stale(conn: &mut Conn, today: i64, left: &[Listed]) {
+    for &(id, due_day, last_day, mastered_at) in left {
+        let Some(due) = due_day.filter(|d| *d > today) else { continue };
+        if watching(today, |w| w.stale.contains(&id)) {
+            continue;
+        }
+        if mastered_at.is_some() && words_due(conn, id, today) {
+            continue;
+        }
+        watching(today, |w| w.stale.insert(id));
+        let title = titles(conn, &[id]).remove(&id).unwrap_or_else(|| "?".into());
+        let last = last_day.map_or_else(|| "never".into(), date);
+        let mastered = if mastered_at.is_some() { ", is mastered" } else { "" };
+        crate::diagnostics::note(
+            "today",
+            format!(
+                "“{title}” is in today's lessons for {} but is not due till {}{mastered}, and its last go was {last}, not today: that go reached this device after the list was chosen. {}",
+                date(today),
+                date(due),
+                last_whole_sync(conn)
+            ),
+        );
+    }
 }
 
 /// A mastered lesson whose words (or sentences) are due for review today,
@@ -320,22 +471,28 @@ pub struct Plan {
 pub fn plan(conn: &mut Conn, today: i64) -> Result<Plan> {
     let list = todays_list(conn, today)?;
     let retired = crate::courses::retired_lessons(conn)?;
-    let state: Vec<(LessonId, Option<i64>)> = lessons::table
+    let state: Vec<Listed> = lessons::table
         .filter(lessons::id.eq_any(&list))
-        .select((lessons::id, lessons::last_day))
+        .select((lessons::id, lessons::due_day, lessons::last_day, lessons::mastered_at))
         .load(conn)?;
     let (mut left, mut done) = (Vec::new(), 0usize);
+    let mut open = Vec::new();
     for id in &list {
         // A lesson deleted since just drops out; one retired since counts
         // as done. A mastered one in the list is today's review (or was
         // mastered today: done).
         match state.iter().find(|s| s.0 == *id) {
-            Some((_, last)) if *last == Some(today) => done += 1,
+            Some((_, _, last, _)) if *last == Some(today) => done += 1,
             Some(_) if retired.contains(id) => done += 1,
-            Some(_) => left.push(*id),
+            Some(s) => {
+                left.push(*id);
+                open.push(*s);
+            }
             None => {}
         }
     }
+    // Spec: TODAY-12
+    note_stale(conn, today, &open);
     Ok(Plan { total: done + left.len(), left, done })
 }
 

@@ -1235,7 +1235,7 @@ fn feed_once(app: &AppHandle, generation: u64) -> Result<()> {
 // The mixing agent
 // ---------------------------------------------------------------------------
 
-const RULES: &str = "\
+pub(crate) const RULES: &str = "\
 You run Polski Radio, a music station for someone learning Polish. You are \
 its mixing agent and its presenter: you decide what plays, order new songs \
 for it, now and then a podcast or the news, and you speak between every two \
@@ -1293,7 +1293,7 @@ Write a new one only when none fits.
 When you have planned enough, stop calling tools and answer with one short \
 line on what you planned.";
 
-fn tools() -> Vec<Tool> {
+pub(crate) fn tools() -> Vec<Tool> {
     let bridge = json!({
         "type": "object",
         "properties": {

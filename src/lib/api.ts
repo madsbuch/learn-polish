@@ -78,6 +78,7 @@ import {
   AudioClipSchema,
   AudioItemSchema,
   AudioOverviewSchema,
+  BenchItemDetailSchema,
   BenchRunSchema,
   CacheProgressSchema,
   CastDeviceSchema,
@@ -408,6 +409,8 @@ export const api = {
   /** Runs the benchmark on a model (progress: `bench://progress`). */
   benchRun: (model: string) => call(BenchRunSchema, "bench_run", { model }),
   benchRuns: () => call(z.array(BenchRunSchema), "bench_runs"),
+  /** One item of a run in full: what the model was sent and what it answered. */
+  benchItem: (id: BenchRunId, index: number) => call(BenchItemDetailSchema, "bench_item", { id, index }),
   benchDelete: (id: BenchRunId) => run("bench_delete", { id }),
   /**
    * Opens the tutor conversation about a word or sentence — or carries on the

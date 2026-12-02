@@ -273,6 +273,7 @@ pub fn run() {
             costs::ai_usage,
             bench::bench_run,
             bench::bench_runs,
+            bench::bench_item,
             bench::bench_delete,
             examiner::writing_hint,
             examples::word_examples,
@@ -2321,6 +2322,45 @@ mod integration {
         lessons::overview(&mut conn).expect("overview");
         stats::collect(&mut conn).expect("stats");
         stats::course_progress(&mut conn).expect("courses");
+    }
+
+    /// Diagnostics tells why a lesson is in today's list: each choice, with
+    /// why each lesson is in it; and, once, a lesson left in it that is no
+    /// longer due though not done today (its go came from another device).
+    // Spec: TODAY-12
+    #[test]
+    fn todays_list_is_noted_in_diagnostics() {
+        use diesel::prelude::*;
+        let dir = std::env::temp_dir().join(format!("diagnostics-today-{}", std::process::id()));
+        crate::diagnostics::init(dir);
+        let mut conn = scratch_db("daily-noted");
+        let today = db::today(&mut conn);
+        // A title of its own: other tests note the same demo lessons.
+        let first = plan::plan(&mut conn, today).unwrap().left[0];
+        let lesson = lessons::load(&mut conn, first).unwrap();
+        let unique = format!("Bakery {}", LessonId::new());
+        diesel::update(schema::lessons::table.find(lesson.id)).set(schema::lessons::title.eq(&unique)).execute(&mut conn).unwrap();
+        db::delete_setting(&mut conn, "daily_day").unwrap();
+        plan::plan(&mut conn, today).unwrap();
+        let title = format!("“{unique}”");
+        let notes = |about: &str| -> Vec<String> {
+            crate::diagnostics::entries()
+                .into_iter()
+                .filter(|e| e.kind == "today" && e.message.contains(&title) && e.message.contains(about))
+                .map(|e| e.message)
+                .collect()
+        };
+        assert_eq!(notes("chosen on this device").len(), 1, "the choice, with why: {:?}", notes(""));
+        assert!(notes("chosen on this device")[0].contains(&format!("{title} (new)")));
+
+        // Another device's go from yesterday arrives after the list was chosen.
+        diesel::update(schema::lessons::table.find(lesson.id))
+            .set((schema::lessons::due_day.eq(today + 21), schema::lessons::last_day.eq(today - 1)))
+            .execute(&mut conn)
+            .unwrap();
+        assert!(plan::plan(&mut conn, today).unwrap().left.contains(&lesson.id), "kept for the day");
+        plan::plan(&mut conn, today).unwrap();
+        assert_eq!(notes("is not due till").len(), 1, "noted once: {:?}", notes(""));
     }
 
     /// Today's list is kept for the day, but an empty one (chosen before
