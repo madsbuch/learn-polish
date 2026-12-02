@@ -1696,6 +1696,9 @@ pub(crate) const DEVICE_SETTINGS: &[&str] = &[
     // Speaking cards: whether this device has a microphone worth using (a
     // phone, not the computer without one), so its own.
     crate::speaking::SETTING,
+    // The radio's programme, carried on when it is tuned in again: the
+    // session is this device's (radio.rs).
+    crate::radio::PROGRAMME_SETTING,
     "starter_seeded",
     crate::demo_course::SEEDED,
     crate::starter_retirement::RETIRED,

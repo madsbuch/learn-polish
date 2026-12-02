@@ -16,7 +16,9 @@
         "#RADIO-4",
         "#RADIO-10",
         "#RADIO-14",
-        "#RADIO-22"
+        "#RADIO-22",
+        "#RADIO-23",
+        "#RADIO-24"
       ]
     },
     {
@@ -56,7 +58,16 @@
   "requirements": [
     {
       "id": "RADIO-1",
-      "text": "Tuning in starts a programme that plays songs and episodes from the library while new songs, podcast episodes and news episodes are made for it."
+      "text": "Tuning in starts the programme, or carries it on, playing songs and episodes from the library while new songs, podcast episodes and news episodes are made for it.",
+      "version": 2,
+      "history": [
+        {
+          "version": 1,
+          "text": "Tuning in starts a programme that plays songs and episodes from the library while new songs, podcast episodes and news episodes are made for it.",
+          "reason": "The programme is kept, so tuning in again carries it on instead of planning it anew.",
+          "date": "2026-12-02"
+        }
+      ]
     },
     {
       "id": "RADIO-2",
@@ -224,6 +235,14 @@
       "related": [
         "music/player#PLAY-9"
       ]
+    },
+    {
+      "id": "RADIO-23",
+      "text": "The programme is kept on the device — what is planned, what played and what the radio ordered — so tuning in again, also after the app was closed, carries on where it stopped: what was handed to the player but not reached yet plays first."
+    },
+    {
+      "id": "RADIO-24",
+      "text": "When the programme carries on, a kept song or episode that is gone, not ready or news from an earlier day is left out, and so are the bridges that would have introduced it."
     }
   ],
   "values": [

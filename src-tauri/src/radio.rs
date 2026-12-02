@@ -3,8 +3,10 @@
 //! and links what plays with short spoken bridges.
 //!
 //! The session lives on this device and in memory: tuning in starts one,
-//! leaving the radio ends it. What it makes is ordinary library content and
-//! outlives it (songs resume after a restart like any other). The player asks
+//! leaving the radio ends it. Its programme is kept on the device as it
+//! changes (a device setting: [`PROGRAMME_SETTING`]), so tuning in again,
+//! after a restart too, carries it on. What it makes is ordinary library
+//! content and outlives it (songs resume after a restart like any other). The player asks
 //! for the next items with [`radio_next`] before it runs out; the agent plans
 //! a few items ahead in the background, and when it has planned nothing (no
 //! key, offline, still thinking) the next item is picked without a model.
@@ -36,6 +38,14 @@ use crate::speech::{self, Delivery};
 
 /// Where the bridges' format is kept (synced: it is the learner's).
 pub const FORMAT_SETTING: &str = "radio_format";
+/// Where the programme is kept between sessions: on this device only, as
+/// the session is (db::DEVICE_SETTINGS).
+pub const PROGRAMME_SETTING: &str = "radio_programme";
+/// How much of what played is kept with the programme, so the mix still
+/// knows what played just now.
+const KEPT_HISTORY: usize = 100;
+/// How many of the radio's orders are kept with it.
+const KEPT_ORDERS: usize = 20;
 /// How bridges are spoken, as podcasts are (POD-3).
 // Spec: RADIO-9
 pub const FORMATS: &[&str] = &["pairs", "immersion"];
@@ -301,7 +311,7 @@ fn insert_bridge(
 // ---------------------------------------------------------------------------
 
 /// One thing the radio plays.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 enum Entry {
     Bridge(BridgeId),
     Take(SongId, TrackId),
@@ -353,6 +363,119 @@ struct Session {
     /// The place in `handed` of the item last counted as played from the
     /// native player, so each pass counts once (RADIO-22).
     counted: Option<usize>,
+    /// The place in `handed` of what the player is on, as it last said.
+    at: Option<usize>,
+    /// The place in `handed` where the player's queue begins: what was
+    /// handed before this session (a kept programme) is history.
+    queue_from: usize,
+}
+
+// ---------------------------------------------------------------------------
+// The programme, kept on the device
+// ---------------------------------------------------------------------------
+
+/// The programme as it is kept: TypeIDs only (DATA.md).
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Kept {
+    planned: Vec<Entry>,
+    /// What was handed to the player, oldest first (the last
+    /// [`KEPT_HISTORY`]), and the place in it of what the player was on.
+    handed: Vec<Entry>,
+    at: Option<usize>,
+    orders: Vec<KeptOrder>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct KeptOrder {
+    song_id: SongId,
+    what: String,
+    planned: bool,
+}
+
+/// Keeps the session's programme on the device.
+// Spec: RADIO-23
+fn keep(conn: &mut Conn, generation: u64) {
+    let kept = with_session(generation, |s| {
+        let skip = s.handed.len().saturating_sub(KEPT_HISTORY);
+        Kept {
+            planned: s.planned.iter().copied().collect(),
+            handed: s.handed[skip..].to_vec(),
+            at: s.at.and_then(|at| at.checked_sub(skip)),
+            orders: s
+                .orders
+                .iter()
+                .rev()
+                .take(KEPT_ORDERS)
+                .rev()
+                .map(|o| KeptOrder { song_id: o.song_id, what: o.what.to_string(), planned: o.planned })
+                .collect(),
+        }
+    });
+    let Some(kept) = kept else { return };
+    if let Ok(json) = serde_json::to_string(&kept) {
+        if let Err(error) = db::set_setting(conn, PROGRAMME_SETTING, &json) {
+            crate::diagnostics::note("radio", format!("Could not keep the programme: {error}"));
+        }
+    }
+}
+
+/// The kept programme, to carry on: what played (history), what is to play
+/// — what the player was handed and had not reached, then what was planned —
+/// and the orders. What no longer fits is left out with its bridges.
+// Spec: RADIO-23, RADIO-24
+fn carried_on(conn: &mut Conn) -> (Vec<Entry>, VecDeque<Entry>, Vec<Order>) {
+    let kept: Kept = db::get_setting(conn, PROGRAMME_SETTING)
+        .ok()
+        .flatten()
+        .and_then(|json| serde_json::from_str(&json).ok())
+        .unwrap_or_default();
+    // What was playing: a take was heard (from it on is new); a bridge plays
+    // again, with the item it introduces. Nothing reported: none was reached.
+    let cut = match kept.at.and_then(|at| kept.handed.get(at).map(|e| (at, *e))) {
+        Some((at, Entry::Take(..))) => at + 1,
+        Some((at, Entry::Bridge(_))) => at,
+        None => 0,
+    };
+    let (history, unheard) = kept.handed.split_at(cut.min(kept.handed.len()));
+    let mut planned = VecDeque::new();
+    let mut bridges = Vec::new();
+    for entry in unheard.iter().chain(kept.planned.iter()).copied() {
+        match entry {
+            Entry::Bridge(id) => bridges.push((id, load_bridge(conn, id).ok().flatten().is_some())),
+            Entry::Take(song, track) => {
+                // Every item after a bridge (RADIO-20): one whose bridge
+                // went with the item before it goes too.
+                let fits = still_plays(conn, song, track) && !bridges.is_empty() && bridges.iter().all(|b| b.1);
+                if fits {
+                    planned.extend(bridges.iter().map(|b| Entry::Bridge(b.0)));
+                    planned.push_back(entry);
+                }
+                bridges.clear();
+            }
+        }
+    }
+    // Bridges at the end introduce nothing yet: left out too.
+    let orders = kept
+        .orders
+        .into_iter()
+        .filter_map(|o| {
+            let what = ["song", "podcast", "news"].into_iter().find(|w| *w == o.what)?;
+            Some(Order { song_id: o.song_id, what, planned: o.planned, status: String::new() })
+        })
+        .collect();
+    (history.to_vec(), planned, orders)
+}
+
+/// Whether a kept take can still play: its song is ready, the take has its
+/// audio, and it is not news from an earlier day.
+fn still_plays(conn: &mut Conn, song: SongId, track: TrackId) -> bool {
+    let ready: Option<String> = song_rows::table.find(song).select(song_rows::status).first(conn).optional().ok().flatten();
+    let audio: Option<Option<FileId>> =
+        song_tracks::table.find(track).select(song_tracks::audio_file_id).first(conn).optional().ok().flatten();
+    ready.as_deref() == Some("ready")
+        && audio.flatten().is_some()
+        && kind_of(conn, song).is_ok_and(|k| k != Kind::OldNews)
 }
 
 static SESSION: Mutex<Option<Session>> = Mutex::new(None);
@@ -736,17 +859,21 @@ fn state_of(conn: &mut Conn) -> RadioState {
 #[tauri::command]
 pub async fn radio_start(app: AppHandle, db: State<'_, Db>) -> Result<RadioState> {
     let generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
+    // Spec: RADIO-23
+    let (history, planned, orders) = carried_on(&mut db.lock());
     *session() = Some(Session {
         generation,
         playing: true,
-        planned: VecDeque::new(),
-        handed: Vec::new(),
-        orders: Vec::new(),
+        planned,
+        queue_from: history.len(),
+        handed: history,
+        orders,
         thinking: false,
         rest_until: None,
         note: None,
         queued: 0.0,
         counted: None,
+        at: None,
     });
     spawn_session(app.clone(), generation);
     // Spec: RADIO-22
@@ -803,6 +930,7 @@ fn hand_out(conn: &mut Conn, generation: u64, count: usize, dir: Option<&std::pa
             }
         }
     }
+    keep(conn, generation);
     Ok(out)
 }
 
@@ -825,7 +953,10 @@ pub async fn radio_playing(app: AppHandle, playing: bool) -> Result<()> {
 /// Leaves the radio. What it was making is finished anyway: it is in the
 /// library already.
 #[tauri::command]
-pub async fn radio_stop(app: AppHandle) -> Result<()> {
+pub async fn radio_stop(app: AppHandle, db: State<'_, Db>) -> Result<()> {
+    if let Some(generation) = current_generation() {
+        keep(&mut db.lock(), generation);
+    }
     let was_on = session().take().is_some();
     wake().notify_one();
     if was_on {
@@ -834,12 +965,25 @@ pub async fn radio_stop(app: AppHandle) -> Result<()> {
     Ok(())
 }
 
-/// What the player still holds after what plays now, in seconds.
-// Spec: RADIO-2
+/// What the player still holds after what plays now, in seconds, and the
+/// place in its queue of what plays now.
+// Spec: RADIO-2, RADIO-23
 #[tauri::command]
-pub async fn radio_queued(app: AppHandle, seconds: f64) -> Result<()> {
+pub async fn radio_queued(app: AppHandle, db: State<'_, Db>, seconds: f64, index: Option<usize>) -> Result<()> {
     let seconds = if seconds.is_finite() { seconds.max(0.0) } else { 0.0 };
-    if session().as_mut().map(|s| s.queued = seconds).is_some() {
+    let moved = session().as_mut().map(|s| {
+        s.queued = seconds;
+        let at = index.map(|i| s.queue_from + i);
+        let moved = at.is_some() && at != s.at;
+        if moved {
+            s.at = at;
+        }
+        (s.generation, moved)
+    });
+    if let Some((generation, moved)) = moved {
+        if moved {
+            keep(&mut db.lock(), generation);
+        }
         wake().notify_one();
         changed(&app);
     }
@@ -975,8 +1119,8 @@ fn native_item(item: &ProgrammeItem) -> tauri_plugin_songplayer::Item {
 /// holds what was handed, in order, so what it plays sits at the same
 /// place. None when it plays something else (the library's queue, not yet
 /// replaced by the radio's).
-fn native_place(handed: &[Entry], native: &tauri_plugin_songplayer::PlayerState) -> Option<usize> {
-    let index = usize::try_from(native.index).ok()?;
+fn native_place(handed: &[Entry], from: usize, native: &tauri_plugin_songplayer::PlayerState) -> Option<usize> {
+    let index = from + usize::try_from(native.index).ok()?;
     let entry = handed.get(index)?;
     (native_id(*entry) == native.id).then_some(index)
 }
@@ -1005,23 +1149,29 @@ fn follow_native(
     if native.remote || native.count == 0 {
         return Ok(None);
     }
-    let Some(handed) = with_session(generation, |s| s.handed.clone()) else { return Ok(None) };
-    let Some(at) = native_place(&handed, native) else { return Ok(None) };
+    let Some((handed, from)) = with_session(generation, |s| (s.handed.clone(), s.queue_from)) else { return Ok(None) };
+    let Some(at) = native_place(&handed, from, native) else { return Ok(None) };
     let current = handed[at];
     let length = if native.duration > 0.0 { native.duration } else { seconds_of(conn, current) };
     let queued = (length - native.position).max(0.0) + seconds_planned(conn, &handed[at + 1..]);
     let past_half = length > 0.0 && native.position / length > 0.5;
-    let (moved, count) = with_session(generation, |s| {
+    let (moved, count, reached) = with_session(generation, |s| {
         let moved = s.playing != native.playing;
         s.playing = native.playing;
         s.queued = queued;
+        let reached = s.at != Some(at);
+        s.at = Some(at);
         let count = past_half && s.counted != Some(at);
         if count {
             s.counted = Some(at);
         }
-        (moved, count)
+        (moved, count, reached)
     })
     .unwrap_or_default();
+    // Spec: RADIO-23
+    if reached {
+        keep(conn, generation);
+    }
     if count {
         match current {
             Entry::Take(_, track) => songs::track_played(conn, track)?,
@@ -1700,6 +1850,7 @@ async fn add_to_programme(app: &AppHandle, db: &Db, generation: u64, arguments: 
             Err(problem) => problems.push(problem),
         }
     }
+    keep(&mut db.lock(), generation);
     changed(app);
     let ahead = seconds_ahead(&mut db.lock(), generation);
     let minutes = (ahead / 60.0).round();
@@ -1808,6 +1959,7 @@ async fn order(app: &AppHandle, db: &Db, generation: u64, name: &str, arguments:
     with_session(generation, |s| {
         s.orders.push(Order { song_id, what, planned: false, status: "generating".into() });
     });
+    keep(&mut db.lock(), generation);
     changed(app);
     Ok(json!({
         "id": song_id,
@@ -2032,6 +2184,8 @@ mod tests {
             note: None,
             queued: 0.0,
             counted: None,
+            at: None,
+            queue_from: 0,
         });
         // One song since the start: talk is refused.
         assert!(song_fits(&mut conn, generation, talk.0).unwrap_err().contains("music station"));
@@ -2071,6 +2225,8 @@ mod tests {
             note: None,
             queued: 0.0,
             counted: None,
+            at: None,
+            queue_from: 0,
         });
 
         // The player plays something else, or a speaker does: left alone.
@@ -2110,6 +2266,53 @@ mod tests {
         assert!(!brief.contains(&just.to_string()), "what just played is left out: {brief}");
         assert!(brief.contains(&format!("intro bridge {intro}")), "{brief}");
         assert!(brief.contains(&format!("bridge {station}")), "{brief}");
+    }
+
+    // Spec: RADIO-23, RADIO-24
+    #[test]
+    fn the_programme_carries_on_where_it_stopped() {
+        let _turn = ONE_SESSION.lock().unwrap_or_else(|e| e.into_inner());
+        let mut conn = scratch("kept");
+        let a = song(&mut conn, "A", Some(10));
+        let b = song(&mut conn, "B", Some(20));
+        let c = song(&mut conn, "C", Some(30));
+        let gone = song(&mut conn, "Gone", Some(40));
+        let d = song(&mut conn, "D", Some(50));
+        let [b1, b2, b3, b4] = [(); 4].map(|()| bridge(&mut conn, None, "station"));
+        let take = |s: (SongId, TrackId)| Entry::Take(s.0, s.1);
+        let generation = u64::MAX - 9;
+        // A played; the player was on B, and held B3 and C; B4, Gone and D
+        // were planned; an order is not introduced yet.
+        *session() = Some(Session {
+            generation,
+            playing: true,
+            planned: VecDeque::from(vec![Entry::Bridge(b4), take(gone), take(d)]),
+            handed: vec![Entry::Bridge(b1), take(a), Entry::Bridge(b2), take(b), Entry::Bridge(b3), take(c)],
+            orders: vec![Order { song_id: d.0, what: "song", planned: false, status: "ready".into() }],
+            thinking: false,
+            rest_until: None,
+            note: None,
+            queued: 0.0,
+            counted: None,
+            at: Some(3),
+            queue_from: 0,
+        });
+        keep(&mut conn, generation);
+        *session() = None;
+        songs::delete_song(&mut conn, gone.0).unwrap();
+
+        let (history, planned, orders) = carried_on(&mut conn);
+        // B was heard; from its next bridge on plays again. Gone is left out
+        // with its bridge, and D, which then has none, also goes.
+        assert_eq!(history, vec![Entry::Bridge(b1), take(a), Entry::Bridge(b2), take(b)]);
+        assert_eq!(Vec::from(planned), vec![Entry::Bridge(b3), take(c)]);
+        assert_eq!((orders.len(), orders[0].song_id, orders[0].planned), (1, d.0, false));
+
+        // On a bridge when it stopped: the bridge plays again.
+        let kept = Kept { handed: vec![take(a), Entry::Bridge(b2), take(b)], at: Some(1), ..Default::default() };
+        db::set_setting(&mut conn, PROGRAMME_SETTING, &serde_json::to_string(&kept).unwrap()).unwrap();
+        let (history, planned, _) = carried_on(&mut conn);
+        assert_eq!((history, Vec::from(planned)), (vec![take(a)], vec![Entry::Bridge(b2), take(b)]));
     }
 
     // Spec: RADIO-20

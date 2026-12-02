@@ -609,7 +609,7 @@ export const api = {
   radioPlaying: (playing: boolean) => run("radio_playing", { playing }),
   radioStop: () => run("radio_stop"),
   radioState: () => call(RadioStateSchema, "radio_state"),
-  radioQueued: (seconds: number) => run("radio_queued", { seconds }),
+  radioQueued: (seconds: number, index: number) => run("radio_queued", { seconds, index }),
   radioBridgePlayed: (bridgeId: BridgeId) => run("radio_bridge_played", { bridgeId }),
   /** What the computer's player is doing, for the listening log. */
   listenObserve: (observation: { id: string; position: number; duration: number; playing: boolean; ended: boolean }) =>

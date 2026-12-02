@@ -55,7 +55,7 @@ function reportQueued(player: PlayerState) {
   const current = player.queue[player.index];
   const rest = current ? Math.max(0, (player.duration || seconds(current)) - player.position) : 0;
   const after = player.queue.slice(player.index + 1).reduce((sum, item) => sum + seconds(item), 0);
-  void api.radioQueued(rest + after).catch((cause: unknown) => logCause("radio", cause));
+  void api.radioQueued(rest + after, player.index).catch((cause: unknown) => logCause("radio", cause));
 }
 
 function toQueueItem(item: ProgrammeItem): QueueItem {
