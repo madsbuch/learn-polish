@@ -85,6 +85,15 @@
       "related": [
         "#SYNC-7"
       ]
+    },
+    {
+      "id": "TODAY-12",
+      "text": "Diagnostics notes each choice of today's lessons, with why each lesson is in it and when the device last synced in full; another device's choice replacing it; and, once, a lesson left in it that is due later yet was not done today.",
+      "related": [
+        "#AI-13",
+        "#TODAY-1",
+        "#TODAY-11"
+      ]
     }
   ],
   "values": [
