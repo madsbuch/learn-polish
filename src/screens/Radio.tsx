@@ -5,8 +5,10 @@ import { PlayerIcon } from "../components/icons";
 import {
   Banner,
   Button,
+  Grow,
   Hero,
   IconButton,
+  Inline,
   List,
   ListItem,
   Screen,
@@ -35,6 +37,113 @@ const WHAT: Record<MakingView["what"], string> = {
   news: "Today's news",
 };
 
+/** How long what comes up runs, in seconds: on the phone, and planned in the core. */
+function comingUpSeconds(upNext: QueueItem[], radio: RadioState | null): number {
+  return (
+    upNext.reduce((sum, item) => sum + (item.bridge ? item.bridge.duration : item.track.duration), 0) +
+    (radio?.planned ?? []).reduce((sum, planned) => sum + planned.duration, 0)
+  );
+}
+
+/** The radio's state in the core, kept up to date. */
+function useRadioState(): { radio: RadioState | null; load: () => void; error: string | null } {
+  const [radio, setRadio] = useState<RadioState | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const load = useCallback(() => {
+    void api
+      .radioState()
+      .then(setRadio)
+      .catch((cause: unknown) => setError(errorMessage(cause)));
+  }, []);
+  useEffect(() => {
+    load();
+    const unlisten = onSignal("radio://changed", load);
+    return () => {
+      void unlisten.then((stop) => stop());
+    };
+  }, [load]);
+  return { radio, load, error };
+}
+
+/**
+ * The radio at the head of the music library: tune in or pause it, see what
+ * is on air and how much comes up, and open its page for the rest.
+ */
+// Spec: RADIO-25
+export function RadioCard({ onOpen }: { onOpen: () => void }) {
+  const player = usePlayer();
+  const { radio, load, error: loadError } = useRadioState();
+  const [starting, setStarting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const on = radioOn() && player.owner === "radio" && (radio?.on ?? false);
+  const current = on ? currentItem(player) : null;
+  const minutes = Math.round(comingUpSeconds(on ? player.queue.slice(player.index + 1) : [], radio) / 60);
+
+  async function start() {
+    setStarting(true);
+    setError(null);
+    try {
+      await tuneIn();
+      load();
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setStarting(false);
+    }
+  }
+
+  const title = !on ? "Polski Radio" : !current ? "Starting…" : current.bridge ? "Between songs" : current.song.title;
+  const detail = !on
+    ? "Your songs and podcasts, new ones made as it plays, and the news"
+    : minutes > 0
+      ? `${current ? itemTitle(current).artist + " · " : ""}${minutes} min coming up`
+      : current
+        ? itemTitle(current).artist
+        : "";
+
+  return (
+    <>
+      <Hero>
+        <Stack gap={3}>
+          <Inline gap={3}>
+            <Grow>
+              <Stack gap={1}>
+                <Text variant="eyebrow">{on ? "On air" : "Radio"}</Text>
+                <Text variant="title">{title}</Text>
+                {detail ? (
+                  <Text variant="small" tone="dim">
+                    {detail}
+                  </Text>
+                ) : null}
+              </Stack>
+            </Grow>
+            <IconButton
+              variant="inverse-solid"
+              size="lg"
+              icon={on && player.playing ? <PlayerIcon.pause size={22} /> : <PlayerIcon.play size={22} />}
+              label={!on ? "Tune in" : player.playing ? "Pause the radio" : "Play the radio"}
+              loading={starting}
+              pulse={on && player.playing}
+              onClick={on ? toggle : () => void start()}
+            />
+          </Inline>
+          <Inline gap={2}>
+            <Button variant="inverse" size="sm" onClick={onOpen}>
+              {on ? "What's coming up" : "About the radio"}
+            </Button>
+            {on ? (
+              <Button variant="inverse" size="sm" onClick={tuneOut}>
+                Turn off
+              </Button>
+            ) : null}
+          </Inline>
+        </Stack>
+      </Hero>
+      {error || loadError ? <Banner tone="error">{error ?? loadError}</Banner> : null}
+    </>
+  );
+}
+
 /**
  * The radio: tune in, see what plays and what comes next, and what the
  * radio is making for the library (RADIO-10).
@@ -50,29 +159,17 @@ export function RadioScreen({
   onOpenSong: (songId: SongId) => void;
 }) {
   const player = usePlayer();
-  const [radio, setRadio] = useState<RadioState | null>(null);
+  const { radio, load, error: loadError } = useRadioState();
   const [format, setFormat] = useState<RadioFormat | null>(null);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(() => {
-    void api
-      .radioState()
-      .then(setRadio)
-      .catch((cause: unknown) => setError(errorMessage(cause)));
-  }, []);
-
   useEffect(() => {
-    load();
     void api
       .getSettings()
       .then((settings) => setFormat(settings.radioFormat))
       .catch(() => {});
-    const unlisten = onSignal("radio://changed", load);
-    return () => {
-      void unlisten.then((stop) => stop());
-    };
-  }, [load]);
+  }, []);
 
   const on = radioOn() && player.owner === "radio" && (radio?.on ?? false);
 
@@ -96,10 +193,7 @@ export function RadioScreen({
 
   const current = on ? currentItem(player) : null;
   const upNext: QueueItem[] = on ? player.queue.slice(player.index + 1) : [];
-  // How long what comes up runs: on the phone, and planned in the core.
-  const comingUp =
-    upNext.reduce((sum, item) => sum + (item.bridge ? item.bridge.duration : item.track.duration), 0) +
-    (radio?.planned ?? []).reduce((sum, planned) => sum + planned.duration, 0);
+  const comingUp = comingUpSeconds(upNext, radio);
 
   return (
     <Screen
@@ -119,7 +213,7 @@ export function RadioScreen({
         </>
       }
     >
-      {error ? <Banner tone="error">{error}</Banner> : null}
+      {error || loadError ? <Banner tone="error">{error ?? loadError}</Banner> : null}
 
       {!on ? (
         <Hero>

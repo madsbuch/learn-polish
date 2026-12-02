@@ -24,6 +24,17 @@
       "requirements": [
         "#SONG-8"
       ]
+    },
+    {
+      "id": "US-SONG-3",
+      "as": "a learner with a growing library",
+      "want": "to find a song or an episode quickly, and to see the news of today, not of every day",
+      "soThat": "the library stays easy to use as it grows",
+      "requirements": [
+        "#SONG-13",
+        "#SONG-14",
+        "#SONG-15"
+      ]
     }
   ],
   "requirements": [
@@ -80,6 +91,18 @@
     {
       "id": "SONG-12",
       "text": "Many songs can be deleted at once from the song list."
+    },
+    {
+      "id": "SONG-13",
+      "text": "The library can be searched by title, chorus and lyrics, narrowed to one of `library.filters`, and ordered by one of `library.orders`; Play and Shuffle play what it shows."
+    },
+    {
+      "id": "SONG-14",
+      "text": "Of the news, the library shows only today's episodes among the rest; earlier ones are gathered in one row that shows them."
+    },
+    {
+      "id": "SONG-15",
+      "text": "What is still being made is shown apart, above the library, and what could not be made is gathered in one row."
     }
   ],
   "values": [
@@ -102,6 +125,27 @@
         "V6 Wild"
       ],
       "description": "The Suno models a song can be sung with."
+    },
+    {
+      "id": "library.filters",
+      "type": "list",
+      "value": [
+        "All",
+        "Songs",
+        "Podcasts",
+        "News"
+      ],
+      "description": "What the library can be narrowed to."
+    },
+    {
+      "id": "library.orders",
+      "type": "list",
+      "value": [
+        "Newest",
+        "Most played",
+        "Not heard lately"
+      ],
+      "description": "How the library can be ordered: by when it was made, by plays, and by when it last played (what never played first)."
     }
   ],
   "related": [

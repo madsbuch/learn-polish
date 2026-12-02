@@ -232,6 +232,8 @@ pub struct SongTrack {
     pub image_path: Option<String>,
     pub duration: f64,
     pub play_count: i64,
+    /// When it last played, in seconds since 1970; None: never.
+    pub last_played_at: Option<i64>,
     /// Lyrics timed to this take, when Suno's word timings are available.
     pub lines: Option<Vec<TimedLine>>,
 }
@@ -1142,6 +1144,7 @@ struct TrackRow {
     image_file_id: Option<FileId>,
     duration: f64,
     play_count: i64,
+    last_played_at: Option<i64>,
     aligned_words: Option<String>,
     timed_lines: Option<String>,
 }
@@ -1170,6 +1173,7 @@ fn load_tracks(conn: &mut Conn, song_id: SongId, sections: &[SongSection]) -> Re
             image_path: path(row.image_file_id),
             duration: row.duration,
             play_count: row.play_count,
+            last_played_at: row.last_played_at,
             // A podcast knows its timings exactly; a song's come from Suno.
             lines: row
                 .timed_lines

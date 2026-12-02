@@ -317,6 +317,15 @@ export function ArrowDownIcon() {
   );
 }
 
+/** How a list is ordered: tap to order it another way. */
+export function SortIcon() {
+  return (
+    <Glyph>
+      <path d="M8 5v14M4.5 15.5 8 19l3.5-3.5M16 19V5M12.5 8.5 16 5l3.5 3.5" />
+    </Glyph>
+  );
+}
+
 export function CheckIcon() {
   return (
     <Glyph>

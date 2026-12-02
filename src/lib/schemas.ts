@@ -1535,6 +1535,8 @@ export const SongTrackSchema = z.object({
   imagePath: z.string().nullable(),
   duration: z.number(),
   playCount: z.number(),
+  /** When it last played, in seconds since 1970; null: never. */
+  lastPlayedAt: z.number().nullable(),
   /** Lyrics timed to this take, once Suno's word timings are known. */
   lines: z.array(TimedLineSchema).nullable(),
 });

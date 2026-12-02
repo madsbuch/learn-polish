@@ -564,6 +564,8 @@ export const api = {
   /** Makes a whole episode in the background: written, then recorded. */
   podcastMake: (request: PodcastRequest) =>
     call(SongSchema, "podcast_make", { request }),
+  /** Today's news episode, made now if there is none. */
+  newsToday: () => call(SongSchema, "news_today"),
   songSources: (songId: SongId) =>
     call(z.array(WikiSourceSchema), "song_sources", { songId }),
   /** One of an episode's articles, kept now if it is not yet, for the reader. */

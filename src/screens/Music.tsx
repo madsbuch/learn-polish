@@ -10,6 +10,7 @@ import {
   MoreIcon,
   PlayerIcon,
   PlusIcon,
+  SortIcon,
   SpeakerIcon,
 } from "../components/icons";
 import { Lyrics } from "../components/Lyrics";
@@ -18,11 +19,14 @@ import {
   Badge,
   Banner,
   Button,
+  Choice,
+  ChoiceRow,
   ConfirmButton,
   EmptyState,
   IconButton,
   Inline,
   List,
+  ListEmpty,
   ListItem,
   Screen,
   Section,
@@ -51,6 +55,7 @@ import { EpisodeSources, PodcastSound } from "../components/Podcast";
 import { SourceReader } from "../components/Sources";
 import { go, goUp, open, useAddress, type Address, type Segment } from "../lib/navigation";
 import { PodcastComposer } from "./PodcastComposer";
+import { RadioCard } from "./Radio";
 import { SongComposer } from "./SongComposer";
 import { useSyncReload } from "../lib/sync";
 
@@ -111,7 +116,13 @@ function making(song: Song): string {
 /** A row's subtitle: a song's chorus, or that it is a podcast. */
 // Spec: RADIO-3
 function describe(song: Song): string {
-  const what = song.kind === "podcast" ? `Podcast · ${song.chorusPl}` : `„${song.chorusPl}”`;
+  // News episodes share a title: the day tells them apart.
+  const day = new Date(song.createdAt * 1000).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+  const what = song.origin?.news
+    ? `News · ${day}`
+    : song.kind === "podcast"
+      ? `Podcast · ${song.chorusPl}`
+      : `„${song.chorusPl}”`;
   return song.origin?.madeBy === "radio" ? `Radio · ${what}` : what;
 }
 
@@ -127,20 +138,15 @@ function plural(n: number, word: string): string {
 function NowPlaying({ onOpen }: { onOpen: () => void }) {
   const player = usePlayer();
   const item = currentItem(player);
-  if (!item) return null;
+  // The radio shows what it plays on its own card.
+  if (!item || player.owner === "radio") return null;
   return (
     <div className="now-playing">
       <List>
         <ListItem
           leading={<Cover fileId={item.track?.imageFileId ?? null} size={44} />}
           title={item.song?.title ?? "Radio"}
-          subtitle={
-            player.cast
-              ? `Now playing on ${player.cast.device.name}`
-              : player.owner === "radio"
-                ? "On the radio"
-                : "Now playing"
-          }
+          subtitle={player.cast ? `Now playing on ${player.cast.device.name}` : "Now playing"}
           label="Open the player"
           onClick={onOpen}
           trailing={
@@ -325,16 +331,16 @@ export function Music({
     >
       {feedback}
 
+      <RadioCard onOpen={() => go({ tab: "music", trail: [{ kind: "radio" }] })} />
+
       <NowPlaying onOpen={() => go({ tab: "music", trail: [{ kind: "playing" }] })} />
 
-      <List>
-        <ListItem
-          leading={<PlayerIcon.radio />}
-          title="Radio"
-          subtitle="Your library, with new songs, podcasts and news made as it plays"
-          onClick={() => go({ tab: "music", trail: [{ kind: "radio" }] })}
-        />
-      </List>
+      <TodaysNews
+        songs={songs}
+        canMake={ready}
+        onOpen={(songId) => showView({ kind: "song", songId })}
+        onMade={refresh}
+      />
 
       {!ready || !settings.hasKieKey ? (
         <Banner tone="info">
@@ -574,6 +580,143 @@ function TrackRow({
 
 // ------------------------------------------------------------------ songs
 
+/** What the library can be narrowed to (`library.filters`). */
+// Spec: SONG-13
+const FILTERS = [
+  { value: "all", label: "All" },
+  { value: "songs", label: "Songs" },
+  { value: "podcasts", label: "Podcasts" },
+  { value: "news", label: "News" },
+] as const;
+type Filter = (typeof FILTERS)[number]["value"];
+
+/** How the library can be ordered (`library.orders`). */
+// Spec: SONG-13
+const ORDERS = [
+  { value: "newest", label: "Newest" },
+  { value: "played", label: "Most played" },
+  { value: "unheard", label: "Not heard lately" },
+] as const;
+type Order = (typeof ORDERS)[number]["value"];
+
+/** When today began on this device's clock, in seconds since 1970. */
+function startOfToday(): number {
+  const midnight = new Date();
+  midnight.setHours(0, 0, 0, 0);
+  return midnight.getTime() / 1000;
+}
+
+function isNews(song: Song): boolean {
+  return song.kind === "podcast" && Boolean(song.origin?.news);
+}
+
+function fitsFilter(song: Song, filter: Filter): boolean {
+  if (filter === "songs") return song.kind !== "podcast";
+  if (filter === "podcasts") return song.kind === "podcast" && !isNews(song);
+  if (filter === "news") return isNews(song);
+  return true;
+}
+
+/** Whether a song or episode has `query` in its title, chorus or lyrics. */
+function matches(song: Song, query: string): boolean {
+  const needle = query.trim().toLocaleLowerCase();
+  if (needle === "") return true;
+  const hay = [song.title, song.chorusPl, song.chorusEn, ...song.sections.flatMap((s) => s.lines.flatMap((l) => [l.pl, l.en]))];
+  return hay.some((text) => text.toLocaleLowerCase().includes(needle));
+}
+
+function plays(song: Song): number {
+  return song.tracks.reduce((sum, track) => sum + track.playCount, 0);
+}
+
+/** When it last played; never played comes first among the unheard. */
+function lastPlayed(song: Song): number {
+  return Math.max(-1, ...song.tracks.map((track) => track.lastPlayedAt ?? -1));
+}
+
+function ordered(songs: Song[], order: Order): Song[] {
+  const list = [...songs];
+  if (order === "played") list.sort((a, b) => plays(b) - plays(a) || b.createdAt - a.createdAt);
+  else if (order === "unheard") list.sort((a, b) => lastPlayed(a) - lastPlayed(b) || b.createdAt - a.createdAt);
+  else list.sort((a, b) => b.createdAt - a.createdAt);
+  return list;
+}
+
+/**
+ * Today's news with one tap: plays today's episode, shows it while it is
+ * being made, or makes it (in the radio's format) when there is none.
+ */
+// Spec: POD-11
+function TodaysNews({
+  songs,
+  canMake,
+  onOpen,
+  onMade,
+}: {
+  songs: Song[] | null;
+  canMake: boolean;
+  onOpen: (songId: SongId) => void;
+  onMade: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const player = usePlayer();
+  const today = startOfToday();
+  const episode = (songs ?? [])
+    .filter((song) => isNews(song) && song.createdAt >= today && song.status !== "failed")
+    .sort((a, b) => b.createdAt - a.createdAt)[0];
+  const take = episode && episode.status === "ready" ? libraryQueue([episode])[0] : undefined;
+  const current = take !== undefined && currentItem(player)?.track?.id === take.track.id;
+
+  async function make() {
+    setBusy(true);
+    try {
+      await api.newsToday();
+      onMade();
+    } catch (cause) {
+      toast(errorMessage(cause), "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  let subtitle: string;
+  let onClick: (() => void) | undefined;
+  let trailing: ReactNode = null;
+  if (take) {
+    subtitle = `${take.song.title} · ${formatTime(take.track.duration)}`;
+    onClick = () => (current ? toggle() : playQueue([take], 0, { source: { source: "library" } }));
+    trailing = current && player.playing ? <PlayerIcon.pause size={20} /> : <PlayerIcon.play size={20} />;
+  } else if (episode) {
+    subtitle = making(episode);
+    onClick = () => onOpen(episode.id);
+    trailing = <Spinner />;
+  } else if (busy) {
+    subtitle = "Starting…";
+    trailing = <Spinner />;
+  } else {
+    subtitle = canMake ? "Make today's episode — ready in a few minutes" : "Needs the OpenRouter key";
+    onClick = canMake ? () => void make() : undefined;
+  }
+  return (
+    <List>
+      <ListItem
+        leading={take ? <TrackCover item={take} size={44} /> : <Cover fileId={null} size={44} />}
+        title="Today's news"
+        subtitle={subtitle}
+        selected={current}
+        onClick={onClick}
+        trailing={trailing}
+        chevron={false}
+      />
+    </List>
+  );
+}
+
+/**
+ * The library: search, narrow and order it; what is being made sits above
+ * it and what failed is gathered in one row; earlier news is folded away.
+ */
+// Spec: SONG-13, SONG-14, SONG-15
 function SongList({
   songs,
   selecting,
@@ -592,6 +735,10 @@ function SongList({
   onError: (message: string) => void;
 }) {
   const [selected, setSelected] = useState<Set<SongId>>(new Set());
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<Filter>("all");
+  const [order, setOrder] = useState<Order>("newest");
+  const [showFailed, setShowFailed] = useState(false);
 
   if (songs === null) return <Spinner />;
   if (songs.length === 0) {
@@ -614,7 +761,23 @@ function SongList({
     );
   }
 
-  const queue = libraryQueue(songs);
+  const today = startOfToday();
+  const searching = query.trim() !== "";
+  const todaysNews = (song: Song) => isNews(song) && song.createdAt >= today;
+  // Today's news has its own row above (POD-11).
+  const beingMade = songs.filter((song) => song.status === "generating" && !todaysNews(song));
+  const failed = songs.filter((song) => song.status === "failed");
+  const ready = songs.filter((song) => song.status === "ready" && song.tracks.length > 0);
+  // Earlier news folds into one row, unless it is asked for or searched.
+  const foldNews = filter === "all" && !searching;
+  const earlierNews = foldNews ? ready.filter((song) => isNews(song) && !todaysNews(song)) : [];
+  const shown = ordered(
+    ready.filter(
+      (song) => fitsFilter(song, filter) && matches(song, query) && !(foldNews && isNews(song) && !todaysNews(song)),
+    ),
+    order,
+  );
+  const queue = libraryQueue(shown);
 
   function pick(songId: SongId) {
     setSelected((current) => {
@@ -630,12 +793,51 @@ function SongList({
     setSelected(new Set());
   }
 
+  const noun = filter === "songs" ? "song" : filter === "all" ? "item" : "episode";
+  const at = ORDERS.findIndex((option) => option.value === order);
+  const orderLabel = ORDERS[at]?.label ?? "";
+  const nextOrder = ORDERS[(at + 1) % ORDERS.length];
+
   return (
     <Stack gap={4}>
+      {beingMade.length > 0 && !selecting ? (
+        <Section title="Being made">
+          <List>
+            {beingMade.map((song) => (
+              <ListItem
+                key={song.id}
+                leading={<Cover fileId={null} size={48} />}
+                title={song.title}
+                subtitle={making(song)}
+                trailing={<Spinner />}
+                onClick={() => onOpen(song.id)}
+              />
+            ))}
+          </List>
+        </Section>
+      ) : null}
+
+      <Stack gap={2}>
+        <input
+          type="search"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="Search titles, choruses and lyrics"
+          aria-label="Search the library"
+        />
+        <ChoiceRow>
+          {FILTERS.map((option) => (
+            <Choice key={option.value} selected={filter === option.value} onClick={() => setFilter(option.value)}>
+              {option.label}
+            </Choice>
+          ))}
+        </ChoiceRow>
+      </Stack>
+
       {selecting ? null : <PlayButtons queue={queue} source={{ source: "library" }} />}
 
       <Section
-        title={selecting ? `${selected.size} selected` : plural(songs.length, "song")}
+        title={selecting ? `${selected.size} selected` : plural(shown.length, noun)}
         action={
           selecting ? (
             <Inline gap={1}>
@@ -643,24 +845,38 @@ function SongList({
                 variant="plain"
                 size="sm"
                 onClick={() =>
-                  setSelected(selected.size === songs.length ? new Set() : new Set(songs.map((s) => s.id)))
+                  setSelected(selected.size === shown.length ? new Set() : new Set(shown.map((s) => s.id)))
                 }
               >
-                {selected.size === songs.length ? "None" : "All"}
+                {selected.size === shown.length ? "None" : "All"}
               </Button>
               <Button variant="plain" size="sm" onClick={stop}>
                 Done
               </Button>
             </Inline>
           ) : (
-            <Button variant="plain" size="sm" onClick={() => onSelecting(true)}>
-              Select
-            </Button>
+            <Inline gap={1}>
+              <Button
+                variant="plain"
+                size="sm"
+                icon={<SortIcon />}
+                label={`Ordered: ${orderLabel}. Order by ${nextOrder.label.toLowerCase()}`}
+                onClick={() => setOrder(nextOrder.value)}
+              >
+                {orderLabel}
+              </Button>
+              <Button variant="plain" size="sm" onClick={() => onSelecting(true)}>
+                Select
+              </Button>
+            </Inline>
           )
         }
       >
         <List stagger>
-          {songs.map((song) => {
+          {shown.length === 0 ? (
+            <ListEmpty>{searching ? `Nothing matches “${query.trim()}”.` : `No ${noun}s here yet.`}</ListEmpty>
+          ) : null}
+          {shown.map((song) => {
             if (selecting) {
               const checked = selected.has(song.id);
               return (
@@ -683,20 +899,8 @@ function SongList({
               );
             }
             const index = queue.findIndex((item) => item.song.id === song.id);
-            if (index < 0) {
-              // Still being made, or failed: nothing to play yet.
-              return (
-                <ListItem
-                  key={song.id}
-                  leading={<Cover fileId={null} size={48} />}
-                  title={song.title}
-                  subtitle={song.status === "generating" ? making(song) : "Could not be made"}
-                  trailing={song.status === "generating" ? <Spinner /> : <Badge tone="crimson">Failed</Badge>}
-                  onClick={() => onOpen(song.id)}
-                />
-              );
-            }
             const item = queue[index];
+            if (!item) return null;
             return (
               <TrackRow
                 key={song.id}
@@ -709,6 +913,33 @@ function SongList({
               />
             );
           })}
+          {earlierNews.length > 0 && !selecting ? (
+            <ListItem
+              title="Earlier news"
+              subtitle={plural(earlierNews.length, "episode")}
+              onClick={() => setFilter("news")}
+            />
+          ) : null}
+          {failed.length > 0 && !selecting ? (
+            <ListItem
+              title="Couldn't be made"
+              subtitle={showFailed ? "Open one to try again or delete it" : plural(failed.length, "item")}
+              trailing={<Badge tone="crimson">{failed.length}</Badge>}
+              chevron={false}
+              onClick={() => setShowFailed(!showFailed)}
+            />
+          ) : null}
+          {showFailed && !selecting
+            ? failed.map((song) => (
+                <ListItem
+                  key={song.id}
+                  leading={<Cover fileId={null} size={48} />}
+                  title={song.title}
+                  subtitle={song.error ?? "Could not be made"}
+                  onClick={() => onOpen(song.id)}
+                />
+              ))
+            : null}
         </List>
       </Section>
 
@@ -716,7 +947,7 @@ function SongList({
         <div className="select-bar">
           <div className="grow">
             <ConfirmButton
-              label={`Delete ${plural(selected.size, "song")}`}
+              label={`Delete ${plural(selected.size, noun)}`}
               confirmLabel="Delete"
               wide
               onConfirm={async () => {

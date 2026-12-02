@@ -822,6 +822,40 @@ pub async fn podcast_make(app: AppHandle, db: State<'_, Db>, request: PodcastReq
     songs::load_song(&mut db.lock(), id)
 }
 
+/// Today's news episode, made today and not failed, newest first.
+pub(crate) fn todays_news(conn: &mut Conn) -> Result<Option<SongId>> {
+    let since = crate::radio::day_start(conn);
+    Ok(song_rows::table
+        .filter(song_rows::kind.eq("podcast"))
+        .filter(song_rows::created_at.ge(since))
+        .filter(song_rows::origin.like("%\"news\":true%"))
+        .filter(song_rows::status.ne("failed"))
+        .order(song_rows::created_at.desc())
+        .select(song_rows::id)
+        .first(conn)
+        .optional()?)
+}
+
+/// Today's news with one tap: the episode made today, or a new one started
+/// with the defaults (in the radio's format) when there is none.
+// Spec: POD-11
+#[tauri::command]
+pub async fn news_today(app: AppHandle, db: State<'_, Db>) -> Result<Song> {
+    let (existing, format) = {
+        let mut guard = db.lock();
+        (todays_news(&mut guard)?, crate::radio::format(&mut guard))
+    };
+    let id = match existing {
+        Some(id) => id,
+        None => start_from_request(
+            &app,
+            &db,
+            PodcastRequest { news: true, format, length: "medium".into(), vocal_gender: "f".into(), ..Default::default() },
+        )?,
+    };
+    songs::load_song(&mut db.lock(), id)
+}
+
 pub fn start_from_request(app: &AppHandle, db: &Db, request: PodcastRequest) -> Result<SongId> {
     let articles: Vec<String> = request
         .articles

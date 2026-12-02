@@ -18,7 +18,8 @@
         "#RADIO-14",
         "#RADIO-22",
         "#RADIO-23",
-        "#RADIO-24"
+        "#RADIO-24",
+        "#RADIO-25"
       ]
     },
     {
@@ -243,6 +244,13 @@
     {
       "id": "RADIO-24",
       "text": "When the programme carries on, a kept song or episode that is gone, not ready or news from an earlier day is left out, and so are the bridges that would have introduced it."
+    },
+    {
+      "id": "RADIO-25",
+      "text": "The radio heads the music library: it tunes in, pauses and shows what is on air there, and opens the radio's own page.",
+      "related": [
+        "#RADIO-10"
+      ]
     }
   ],
   "values": [

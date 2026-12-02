@@ -350,6 +350,7 @@ pub fn run() {
             podcasts::podcast_draft,
             podcasts::podcast_create,
             podcasts::podcast_make,
+            podcasts::news_today,
             podcasts::podcast_rerender,
             songs::song_draft,
             songs::song_create,

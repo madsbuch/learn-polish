@@ -556,7 +556,7 @@ enum Kind {
 }
 
 /// When the learner's day began, in seconds (as db::today counts days).
-fn day_start(conn: &mut Conn) -> i64 {
+pub(crate) fn day_start(conn: &mut Conn) -> i64 {
     db::today(conn) * 86_400 - db::get_setting_i64(conn, "tz_offset_minutes", 0) * 60
 }
 

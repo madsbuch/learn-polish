@@ -15,6 +15,15 @@
         "#POD-3",
         "#POD-8"
       ]
+    },
+    {
+      "id": "US-POD-2",
+      "as": "a learner who follows the news in Polish",
+      "want": "today's news with one tap",
+      "soThat": "I get it without filling in a form",
+      "requirements": [
+        "#POD-11"
+      ]
     }
   ],
   "requirements": [
@@ -57,6 +66,13 @@
     {
       "id": "POD-10",
       "text": "An episode's audio is stored as MP3, or as it came when it cannot be encoded."
+    },
+    {
+      "id": "POD-11",
+      "text": "Today's news is one tap on the music library: it plays today's news episode, shows it while it is being made, or makes it, in the radio's format, when there is none.",
+      "related": [
+        "music/radio#RADIO-9"
+      ]
     }
   ],
   "values": [
