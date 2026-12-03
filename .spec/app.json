@@ -35,6 +35,16 @@
         "#SHELL-25",
         "#SHELL-26"
       ]
+    },
+    {
+      "id": "US-SHELL-3",
+      "as": "a learner with music playing",
+      "want": "to reach the player from anywhere, without it covering the page",
+      "soThat": "I can see and control what plays while I do something else in the app",
+      "requirements": [
+        "#SHELL-27",
+        "#SHELL-28"
+      ]
     }
   ],
   "requirements": [
@@ -153,6 +163,21 @@
     {
       "id": "SHELL-26",
       "text": "When what a page shows is deleted, on this device or another, the page gives way to the nearest page above it that still exists."
+    },
+    {
+      "id": "SHELL-27",
+      "text": "While something plays, the Music tab's icon shows it; tapping the Music tab when its top is already shown opens the player, while something is playing or paused.",
+      "related": [
+        "#SHELL-22",
+        "music/player#PLAY-1"
+      ]
+    },
+    {
+      "id": "SHELL-28",
+      "text": "From `layout.rail-from` the rail shows what is playing just above its last tab: its cover and title, which open the player, and a button that plays or pauses it.",
+      "related": [
+        "#SHELL-4"
+      ]
     }
   ],
   "values": [

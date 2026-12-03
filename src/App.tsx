@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useState, type ReactNode } from "react";
 
 import { Logo, NavIcon } from "./components/icons";
 import { Banner, EmptyState, Screen, Spinner, Stack, useWideLayout } from "./design";
@@ -11,7 +11,9 @@ import {
   keepScreenAwake,
   resumeCast,
   syncRepeatFromSettings,
+  usePlayerFact,
 } from "./lib/player";
+import { NavPlayer, SoundBars } from "./components/NavPlayer";
 import { syncThemeFromSettings } from "./lib/theme";
 import { setSpeechConfig, stop as stopAudio } from "./lib/speech";
 import type {
@@ -175,6 +177,11 @@ export default function App() {
   /** A wide window shows a Settings sub-screen beside the menu instead of over it. */
   const wide = useWideLayout();
   const last: Segment | undefined = address.trail[address.trail.length - 1];
+  // Whether music plays, and whether any is queued: the Music tab says so
+  // and opens the player (SHELL-27). Plain facts, so not every tick renders.
+  const musicPlaying = usePlayerFact((player) => player.playing);
+  const musicQueued = usePlayerFact((player) => player.queue.length > 0);
+  const openPlayer = () => go({ tab: "music", trail: [{ kind: "playing" }] });
 
   // Studying a lesson — its page, its drill, its check-in — often means pen
   // and paper, not touching the phone: keep the screen on meanwhile.
@@ -812,18 +819,23 @@ export default function App() {
         </div>
         {TABS.map((entry) => {
           const Icon = NavIcon[entry.icon];
+          const music = entry.id === "music";
+          // Spec: SHELL-27
+          const opensPlayer = music && musicQueued && address.tab === "music" && address.trail.length === 0;
           return (
-            <button
-              key={entry.id}
-              aria-current={address.tab === entry.id ? "page" : undefined}
-              // Spec: SHELL-22
-              onClick={() => goTab(entry.id)}
-            >
-              <span className="nav-glyph">
-                <Icon />
-              </span>
-              {entry.label}
-            </button>
+            <Fragment key={entry.id}>
+              {/* The rail's last tab has what plays above it. */}
+              {entry.id === TABS[TABS.length - 1]?.id ? <NavPlayer onOpen={openPlayer} /> : null}
+              <button
+                aria-current={address.tab === entry.id ? "page" : undefined}
+                aria-label={music && musicPlaying ? `${entry.label}, playing` : undefined}
+                // Spec: SHELL-22, SHELL-27
+                onClick={() => (opensPlayer ? openPlayer() : goTab(entry.id))}
+              >
+                <span className="nav-glyph">{music && musicPlaying ? <SoundBars /> : <Icon />}</span>
+                {entry.label}
+              </button>
+            </Fragment>
           );
         })}
       </nav>

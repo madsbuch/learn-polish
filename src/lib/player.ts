@@ -721,6 +721,21 @@ export function usePlayer(): PlayerState {
   );
 }
 
+/**
+ * One plain fact about the player (whether it plays, whether anything is
+ * queued), for a component that should not render again on every tick of
+ * the position.
+ */
+export function usePlayerFact<T extends string | number | boolean>(fact: (player: PlayerState) => T): T {
+  return useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    () => fact(state),
+  );
+}
+
 export function currentItem(player: PlayerState): QueueItem | null {
   return player.queue[player.index] ?? null;
 }
