@@ -30,6 +30,7 @@ function take(n: number, plays = 0): TakeItem {
         imagePath: null,
         duration: 120,
         playCount: plays,
+        lastPlayedAt: null,
         lines: null,
       },
     ],
