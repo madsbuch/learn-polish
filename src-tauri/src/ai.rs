@@ -43,32 +43,58 @@ enum Failure {
 
 impl From<reqwest::Error> for Failure {
     /// The network: a connection refused, dropped or timed out passes.
+    // Spec: counsel.AGT-4
     fn from(error: reqwest::Error) -> Self {
         if error.is_builder() {
             Failure::Lasting(Error::msg(format!("The request could not be made: {error}")))
         } else {
-            Failure::Passing(format!("Could not reach OpenRouter ({error})."))
+            Failure::Passing(format!(
+                "Could not reach OpenRouter: check the internet connection, then try again. ({error})"
+            ))
         }
     }
 }
 
 /// What an error status, or an error OpenRouter put in its answer with a
-/// code, means for retrying, with a message that says what to change.
-// Spec: AI-17, AI-18, AI-22
+/// code, means for retrying, said in plain words with what to do about it:
+/// a key not accepted, credit run out, a rate limit, a model not available.
+// Spec: AI-17, AI-18, AI-22, counsel.AGT-4
 fn failure_of(code: u16, detail: &str, model: &str) -> Failure {
     let lower = detail.to_lowercase();
+    let gone = lower.contains("not a valid model")
+        || lower.contains("model not found")
+        || lower.contains("no longer available")
+        || (code == 404 && !lower.contains("endpoint"));
     match code {
-        408 | 429 | 500..=599 => Failure::Passing(format!("OpenRouter ({code}): {detail}")),
-        _ if lower.contains("not a valid model") || lower.contains("model not found") || (code == 404 && !lower.contains("endpoint")) => {
-            Failure::Lasting(Error::msg(format!(
-                "OpenRouter no longer offers {model}. Pick another in Settings → AI models."
-            )))
-        }
-        401 => Failure::Lasting(Error::msg("OpenRouter did not accept the API key. Check it in Settings → AI.")),
-        402 => Failure::Lasting(Error::msg(format!(
-            "OpenRouter: {detail} Add credits on openrouter.ai, or pick a cheaper model in Settings → AI models."
+        429 => Failure::Passing(format!(
+            "OpenRouter is limiting how fast requests may come: wait a minute, then try again. ({detail})"
+        )),
+        408 | 500..=599 => Failure::Passing(format!(
+            "OpenRouter or the provider of {model} is having trouble: try again in a little while. ({detail})"
+        )),
+        _ if gone => Failure::Lasting(Error::msg(format!(
+            "OpenRouter no longer offers {model}: pick another in Settings → AI models."
         ))),
-        _ => Failure::Lasting(Error::msg(format!("OpenRouter ({code}): {detail}"))),
+        401 | 403 if lower.contains("key") || lower.contains("auth") || code == 401 => Failure::Lasting(Error::msg(
+            "OpenRouter did not accept the API key: check it in Settings → AI.",
+        )),
+        402 => Failure::Lasting(Error::msg(format!(
+            "Your OpenRouter credit has run out, or the key's spending limit is reached: top up at openrouter.ai, \
+             or raise the key's limit there, then try again. ({detail})"
+        ))),
+        404 => Failure::Lasting(Error::msg(format!(
+            "No provider of {model} can take this request (it may not support tools): \
+             pick another model in Settings → AI models. ({detail})"
+        ))),
+        _ => Failure::Lasting(Error::msg(format!("OpenRouter refused the request ({code}): {detail}"))),
+    }
+}
+
+/// A failure as the error the learner reads, after any retries.
+fn error_of(failure: Failure) -> Error {
+    match failure {
+        Failure::Passing(why) => Error::msg(why),
+        Failure::Lasting(error) => error,
     }
 }
 
@@ -381,7 +407,8 @@ pub async fn generate_image_shaped(
     let body: ImageReply = serde_json::from_str(&text)
         .map_err(|_| Error::msg(format!("OpenRouter returned an unexpected response ({status}).")))?;
     if let Some(error) = body.error {
-        return Err(Error::msg(format!("OpenRouter: {}", error.message)));
+        // Spec: counsel.AGT-4
+        return Err(error_of(failure_of(if status.is_success() { 502 } else { status.as_u16() }, &error.message, model)));
     }
     let cost = body.usage.and_then(|u| u.cost);
     let url = body
@@ -846,7 +873,9 @@ async fn request(
     let body = &body;
     with_retries(model, || async move {
         let (status, text) = post_once(key, body).await?;
-        reply_of(status, &text, model, "OpenRouter returned an empty answer.")
+        reply_of(status, &text, model, &format!(
+            "{model} sent an empty answer: try again, or pick another model in Settings → AI models."
+        ))
     })
     .await
 }
@@ -1281,7 +1310,9 @@ async fn stream_once(
                 "The model used up its room thinking and gave no answer. Try again, or pick another model in Settings.",
             ))
         } else if done {
-            Failure::Passing("OpenRouter returned an empty answer.".into())
+            Failure::Passing(format!(
+                "{model} sent an empty answer: try again, or pick another model in Settings → AI models."
+            ))
         } else {
             Failure::Passing("The connection to OpenRouter closed before an answer came.".into())
         });
@@ -1491,7 +1522,8 @@ async fn speech_request(key: &str, model: &str, voice: &str, prompt: &str, forma
             .ok()
             .and_then(|parsed| parsed.error.map(|e| e.message))
             .unwrap_or_else(|| body.chars().take(300).collect());
-        return Err(Error::msg(format!("OpenRouter ({status}): {detail}")));
+        // Spec: counsel.AGT-4
+        return Err(error_of(failure_of(if status.is_success() { 502 } else { status.as_u16() }, &detail, model)));
     }
 
     if bytes.is_empty() {
@@ -1596,6 +1628,12 @@ mod tests {
             panic!("lasting")
         };
         assert!(error.to_string().contains("No endpoints"));
+        // Spec: counsel.AGT-4
+        let Failure::Lasting(error) = failure_of(402, "would exceed your available credits", "m") else {
+            panic!("credit is lasting")
+        };
+        assert!(error.to_string().contains("credit has run out"));
+        assert!(error.to_string().contains("top up"));
     }
 
     // Spec: AI-17

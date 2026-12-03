@@ -118,10 +118,6 @@
           "reason": "It is enough that the tutor never claims to be a person, which nothing asks of it; it isn't made to say which model it runs on."
         },
         {
-          "ref": "#counsel.AGT-4",
-          "reason": "OpenRouter's own message is shown as it comes and kept in Diagnostics, which tells the learner enough."
-        },
-        {
           "ref": "#counsel.CHT-3",
           "reason": "On a phone a new chat starts from the list, one step back from an open chat; beside the list, on a wide screen, an open chat offers it too."
         },

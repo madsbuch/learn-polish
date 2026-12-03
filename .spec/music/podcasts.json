@@ -69,9 +69,19 @@
     },
     {
       "id": "POD-11",
-      "text": "Today's news is one tap on the music library: it plays today's news episode, shows it while it is being made, or makes it, in the radio's format, when there is none.",
+      "text": "Today's news is one tap on the music library: it plays today's news episode, shows it while it is being made, says why when it could not be made and makes it again on a tap, or makes it, in the radio's format, when there is none.",
       "related": [
-        "music/radio#RADIO-9"
+        "music/radio#RADIO-9",
+        "counsel#counsel.AGT-4"
+      ],
+      "version": 2,
+      "history": [
+        {
+          "version": 1,
+          "text": "Today's news is one tap on the music library: it plays today's news episode, shows it while it is being made, or makes it, in the radio's format, when there is none.",
+          "reason": "A news episode that failed vanished from the row, which offered to make one as if nothing had happened; the learner never learnt why.",
+          "date": "2026-12-03"
+        }
       ]
     }
   ],

@@ -666,6 +666,11 @@ function TodaysNews({
     .sort((a, b) => b.createdAt - a.createdAt)[0];
   const take = episode && episode.status === "ready" ? libraryQueue([episode])[0] : undefined;
   const current = take !== undefined && currentItem(player)?.track?.id === take.track.id;
+  // Today's last try, if it could not be made: the row says why.
+  // Spec: POD-11, counsel.AGT-4
+  const failed = (songs ?? [])
+    .filter((song) => isNews(song) && song.createdAt >= today && song.status === "failed")
+    .sort((a, b) => b.createdAt - a.createdAt)[0];
 
   async function make() {
     setBusy(true);
@@ -693,6 +698,10 @@ function TodaysNews({
   } else if (busy) {
     subtitle = "Starting…";
     trailing = <Spinner />;
+  } else if (failed) {
+    subtitle = `Couldn't be made: ${failed.error ?? "no reason was given"}${canMake ? " — tap to try again" : ""}`;
+    onClick = canMake ? () => void make() : () => onOpen(failed.id);
+    trailing = <Badge tone="crimson">Failed</Badge>;
   } else {
     subtitle = canMake ? "Make today's episode — ready in a few minutes" : "Needs the OpenRouter key";
     onClick = canMake ? () => void make() : undefined;
