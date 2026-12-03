@@ -196,6 +196,9 @@ pub fn run() {
                 // Lessons built on Wikipedia, checked against it every three months.
                 wiki::check_due_in_background(app);
             });
+            // The models the jobs default to follow OpenRouter's catalogue.
+            // Spec: AI-21
+            tauri::async_runtime::spawn(ai::keep_catalogue());
             // Every listen on the phone's own player, with the screen off too.
             // Spec: PLAY-13
             if cfg!(target_os = "android") {
@@ -266,6 +269,7 @@ pub fn run() {
             commands::ai_clear_key,
             commands::ai_test_key,
             commands::ai_list_models,
+            commands::ai_defaults,
             tutor::tutor_send,
             tutor::tutor_retry,
             tutor::tutor_talk_about,

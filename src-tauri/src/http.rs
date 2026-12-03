@@ -12,7 +12,16 @@ fn internet() -> reqwest::ClientBuilder {
     reqwest::Client::builder().user_agent(concat!("learn-polish/", env!("CARGO_PKG_VERSION")))
 }
 
-/// OpenRouter: chat, speech and the model list.
+/// OpenRouter's chat answers: no limit of their own on how long an answer
+/// takes (a model may think for minutes), only on reaching OpenRouter and on
+/// the whole (`ai.longest`); a stream's silence is watched by ai.rs.
+// Spec: AI-20
+pub fn ai() -> &'static reqwest::Client {
+    static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+    build(&CLIENT, || internet().connect_timeout(Duration::from_secs(20)).timeout(crate::ai::LONGEST))
+}
+
+/// OpenRouter: speech and the model list.
 pub fn api() -> &'static reqwest::Client {
     static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
     build(&CLIENT, || internet().timeout(Duration::from_secs(90)))

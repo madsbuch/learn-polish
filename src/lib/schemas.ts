@@ -1158,6 +1158,14 @@ export const AgentStatusSchema = z.object({
 });
 export type AgentStatus = z.infer<typeof AgentStatusSchema>;
 
+/** What the jobs with a default model run on when none is chosen: model names. */
+export const DefaultModelsSchema = z.object({
+  pictures: z.string(),
+  vision: z.string(),
+  hearing: z.string(),
+});
+export type DefaultModels = z.infer<typeof DefaultModelsSchema>;
+
 export const AiModelSchema = z.object({
   id: z.string(),
   name: z.string(),

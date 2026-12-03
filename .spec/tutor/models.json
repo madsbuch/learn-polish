@@ -35,6 +35,21 @@
         "#AI-14",
         "#AI-15"
       ]
+    },
+    {
+      "id": "US-AI-4",
+      "as": "a learner relying on the AI features",
+      "want": "a passing hiccup at OpenRouter not to stop the tutor or the radio, and the defaults to keep up with the models offered",
+      "soThat": "the app keeps working without me tending to it",
+      "requirements": [
+        "#AI-16",
+        "#AI-17",
+        "#AI-18",
+        "#AI-19",
+        "#AI-20",
+        "#AI-21",
+        "#AI-22"
+      ]
     }
   ],
   "requirements": [
@@ -137,11 +152,84 @@
     {
       "id": "AI-15",
       "text": "The benchmark gives each job the app's own prompts and tools with a fixed example learner, and answers the tools that only look from that example, so a model that looks before it acts is not marked down."
+    },
+    {
+      "id": "AI-16",
+      "text": "Every request to OpenRouter is given `ai.room` times the room its answer needs, so a model's thinking never leaves it without one."
+    },
+    {
+      "id": "AI-17",
+      "text": "A request that fails for a passing reason — an empty answer, too many requests, a server error, a dropped or silent connection — is tried again after each of `ai.retry-waits`, unless part of its answer is already shown."
+    },
+    {
+      "id": "AI-18",
+      "text": "A request that fails for a lasting reason — the key, the credits, a model that is not offered or cannot take the request, an answer cut off for room — is not tried again, and its error says what to change."
+    },
+    {
+      "id": "AI-19",
+      "text": "Every retry is noted in Diagnostics with the model and why.",
+      "related": [
+        "#AI-13"
+      ]
+    },
+    {
+      "id": "AI-20",
+      "text": "An answer is given up on after `ai.silence` with nothing arriving, or after `ai.longest` in all."
+    },
+    {
+      "id": "AI-21",
+      "text": "Pictures, finding things in pictures and hearing speech, with no model chosen, use the newest model of their family in OpenRouter's catalogue, `ai.default-families`, released models before previews; Settings names it.",
+      "related": [
+        "#AI-4"
+      ]
+    },
+    {
+      "id": "AI-22",
+      "text": "A chosen model that OpenRouter no longer offers is marked in Settings, and a request to it says so."
     }
   ],
   "related": [
     "tutor",
     "speech",
     "music"
+  ],
+  "values": [
+    {
+      "id": "ai.room",
+      "type": "number",
+      "value": 4,
+      "description": "How many times the room its answer needs a request to OpenRouter is given: a model's thinking counts against it, and only what is used is paid for."
+    },
+    {
+      "id": "ai.retry-waits",
+      "type": "list",
+      "value": [
+        "1 s",
+        "3 s"
+      ],
+      "description": "The waits before trying a request again: one retry for each."
+    },
+    {
+      "id": "ai.silence",
+      "type": "duration",
+      "value": "60s",
+      "description": "How long an answer may send nothing before it is given up on."
+    },
+    {
+      "id": "ai.longest",
+      "type": "duration",
+      "value": "10min",
+      "description": "How long an answer may take in all."
+    },
+    {
+      "id": "ai.default-families",
+      "type": "list",
+      "value": [
+        "Pictures: google/gemini-<version>-flash-image",
+        "Finding things in pictures: google/gemini-<version>-flash",
+        "Hearing speech: google/gemini-<version>-flash"
+      ],
+      "description": "The families the jobs with a default model take their newest from."
+    }
   ]
 }

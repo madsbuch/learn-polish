@@ -12,6 +12,142 @@ use crate::models::AiModel;
 
 const BASE_URL: &str = "https://openrouter.ai/api/v1";
 
+// ---------------------------------------------------------------------------
+// Room, retries and patience
+// ---------------------------------------------------------------------------
+
+/// Callers say how much room their answer needs; a request is given this
+/// many times as much (`ai.room`), so a model's thinking, which counts
+/// against it, never leaves the answer without any. Only what is used is
+/// paid for.
+// Spec: AI-16
+const ROOM: u32 = 4;
+/// The waits before trying a request again, in seconds: one retry per wait
+/// (`ai.retry-waits`).
+// Spec: AI-17
+const RETRY_WAITS: [u64; 2] = [1, 3];
+/// A stream that sends nothing for this long has died (`ai.silence`).
+// Spec: AI-20
+const SILENCE: std::time::Duration = std::time::Duration::from_secs(60);
+/// The longest an answer may take in all (`ai.longest`).
+// Spec: AI-20
+pub const LONGEST: std::time::Duration = std::time::Duration::from_secs(10 * 60);
+
+/// Why a request to OpenRouter failed: for a passing reason, so it may be
+/// tried again, or a lasting one, which a retry would only repeat.
+#[derive(Debug)]
+enum Failure {
+    Passing(String),
+    Lasting(Error),
+}
+
+impl From<reqwest::Error> for Failure {
+    /// The network: a connection refused, dropped or timed out passes.
+    fn from(error: reqwest::Error) -> Self {
+        if error.is_builder() {
+            Failure::Lasting(Error::msg(format!("The request could not be made: {error}")))
+        } else {
+            Failure::Passing(format!("Could not reach OpenRouter ({error})."))
+        }
+    }
+}
+
+/// What an error status, or an error OpenRouter put in its answer with a
+/// code, means for retrying, with a message that says what to change.
+// Spec: AI-17, AI-18, AI-22
+fn failure_of(code: u16, detail: &str, model: &str) -> Failure {
+    let lower = detail.to_lowercase();
+    match code {
+        408 | 429 | 500..=599 => Failure::Passing(format!("OpenRouter ({code}): {detail}")),
+        _ if lower.contains("not a valid model") || lower.contains("model not found") || (code == 404 && !lower.contains("endpoint")) => {
+            Failure::Lasting(Error::msg(format!(
+                "OpenRouter no longer offers {model}. Pick another in Settings → AI models."
+            )))
+        }
+        401 => Failure::Lasting(Error::msg("OpenRouter did not accept the API key. Check it in Settings → AI.")),
+        402 => Failure::Lasting(Error::msg(format!(
+            "OpenRouter: {detail} Add credits on openrouter.ai, or pick a cheaper model in Settings → AI models."
+        ))),
+        _ => Failure::Lasting(Error::msg(format!("OpenRouter ({code}): {detail}"))),
+    }
+}
+
+/// Runs `attempt` until it answers, fails for a lasting reason, or the
+/// waits run out; each retry is noted in Diagnostics.
+// Spec: AI-17, AI-19
+async fn with_retries<T, Fut>(model: &str, mut attempt: impl FnMut() -> Fut) -> Result<T>
+where
+    Fut: std::future::Future<Output = std::result::Result<T, Failure>>,
+{
+    let mut waits = RETRY_WAITS.iter();
+    loop {
+        match attempt().await {
+            Ok(value) => return Ok(value),
+            Err(Failure::Lasting(error)) => return Err(error),
+            Err(Failure::Passing(why)) => match waits.next() {
+                Some(secs) => retry_after(model, &why, *secs).await,
+                None => return Err(Error::msg(why)),
+            },
+        }
+    }
+}
+
+/// Notes a retry and waits before it.
+async fn retry_after(model: &str, why: &str, secs: u64) {
+    crate::diagnostics::note("ai", format!("{model}: {why} Trying again in {secs} s."));
+    tokio::time::sleep(std::time::Duration::from_secs(secs)).await;
+}
+
+/// Posts a chat request once: the answer's status and body, or why not.
+async fn post_once(key: &str, body: &impl Serialize) -> std::result::Result<(reqwest::StatusCode, String), Failure> {
+    let response = crate::http::ai()
+        .post(format!("{BASE_URL}/chat/completions"))
+        .bearer_auth(key)
+        // OpenRouter uses these for attribution on its dashboard.
+        .header("HTTP-Referer", "https://github.com/madsbuch/learn-polish")
+        .header("X-Title", "Polski")
+        .json(body)
+        .send()
+        .await?;
+    let status = response.status();
+    let text = response.text().await?;
+    Ok((status, text))
+}
+
+/// Reads a chat answer: its text, or why there is none. `empty` is what a
+/// model that said nothing is told, after the retries.
+fn reply_of(status: reqwest::StatusCode, body: &str, model: &str, empty: &str) -> std::result::Result<Reply, Failure> {
+    let parsed: ChatResponse = match serde_json::from_str(body) {
+        Ok(parsed) => parsed,
+        Err(_) => {
+            let detail: String = body.chars().take(300).collect();
+            return Err(if status.is_success() {
+                Failure::Passing(format!("OpenRouter returned an unexpected response: {detail}"))
+            } else {
+                failure_of(status.as_u16(), &detail, model)
+            });
+        }
+    };
+    if let Some(error) = parsed.error {
+        let code = error.code().unwrap_or(if status.is_success() { 502 } else { status.as_u16() });
+        return Err(failure_of(code, &error.message, model));
+    }
+    if !status.is_success() {
+        return Err(failure_of(status.as_u16(), "no reason given", model));
+    }
+    let tokens = parsed.usage.as_ref().map(Usage::tokens).unwrap_or_default();
+    let cost = parsed.usage.and_then(|u| u.cost);
+    let choice = parsed.choices.into_iter().next();
+    let truncated = choice.as_ref().and_then(|c| c.finish_reason.as_deref()) == Some("length");
+    match choice.and_then(|c| c.message.content).filter(|text| !text.trim().is_empty()) {
+        Some(text) => Ok(Reply { text, truncated, cost, tokens }),
+        None if truncated => Err(Failure::Lasting(Error::msg(
+            "The model used up its room thinking and gave no answer. Try again, or pick another model in Settings.",
+        ))),
+        None => Err(Failure::Passing(empty.to_string())),
+    }
+}
+
 
 pub fn api_key(conn: &mut Conn) -> Result<String> {
     db::get_setting(conn, "openrouter_api_key")?
@@ -41,33 +177,106 @@ pub fn require_model(conn: &mut Conn) -> Result<String> {
     Ok(model)
 }
 
-/// Draws course pictures unless another image model is chosen.
-pub const DEFAULT_IMAGE_MODEL: &str = "google/gemini-2.5-flash-image";
+/// A job whose model, unless one is chosen, is the newest of its family in
+/// OpenRouter's catalogue (`ai.default-families`): ids go stale, families
+/// last.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Job {
+    /// Course, word and scene pictures: Gemini Flash's image model.
+    Pictures,
+    /// Finding things in a scene's picture: Gemini Flash reads pictures
+    /// well, boxes things in them, keeps to a JSON schema, and costs a
+    /// fraction of a cent a picture.
+    Vision,
+    /// Hearing the learner speak: Gemini Flash takes sound in the chat API,
+    /// knows Polish well and keeps to a JSON schema.
+    Hearing,
+}
+
+impl Job {
+    /// Its setting, and the model it falls back on with no catalogue at hand.
+    fn setting(self) -> (&'static str, &'static str) {
+        match self {
+            Job::Pictures => ("image_model", "google/gemini-2.5-flash-image"),
+            Job::Vision => ("vision_model", "google/gemini-2.5-flash"),
+            Job::Hearing => ("hearing_model", "google/gemini-2.5-flash"),
+        }
+    }
+
+    /// Whether a model of the catalogue is of this job's family and can do
+    /// it; and whether it is a preview.
+    fn fits(self, model: &AiModel) -> Option<bool> {
+        let (suffixes, can): (&[&str], bool) = match self {
+            Job::Pictures => (&["-flash-image"], model.images),
+            Job::Vision => (&["-flash"], model.vision),
+            Job::Hearing => (&["-flash"], model.hears),
+        };
+        let rest = model.id.strip_prefix("google/gemini-")?;
+        let (rest, preview) = match rest.strip_suffix("-preview") {
+            Some(rest) => (rest, true),
+            None => (rest, false),
+        };
+        let version = suffixes.iter().find_map(|suffix| rest.strip_suffix(suffix))?;
+        let versioned = !version.is_empty() && version.chars().all(|c| c.is_ascii_digit() || c == '.');
+        (can && versioned).then_some(preview)
+    }
+}
+
+/// The catalogue as last loaded, and when: what the defaults are chosen
+/// from.
+static CATALOGUE: std::sync::Mutex<Option<(std::time::Instant, Vec<AiModel>)>> = std::sync::Mutex::new(None);
+/// How long a loaded catalogue is trusted.
+const CATALOGUE_FRESH: std::time::Duration = std::time::Duration::from_secs(24 * 3600);
+
+fn catalogue() -> std::sync::MutexGuard<'static, Option<(std::time::Instant, Vec<AiModel>)>> {
+    CATALOGUE.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// The newest model of `job`'s family in `models`: released ones before
+/// previews.
+// Spec: AI-21
+fn newest_for(job: Job, models: &[AiModel]) -> Option<&AiModel> {
+    let fitting: Vec<(&AiModel, bool)> = models.iter().filter_map(|m| job.fits(m).map(|preview| (m, preview))).collect();
+    let released = fitting.iter().filter(|(_, preview)| !preview).map(|(m, _)| *m).max_by_key(|m| m.created);
+    released.or_else(|| fitting.iter().map(|(m, _)| *m).max_by_key(|m| m.created))
+}
+
+/// What `job` runs on when no model is chosen: the newest of its family in
+/// the catalogue, else the one it falls back on.
+pub fn default_model(job: Job) -> AiModel {
+    let found = catalogue().as_ref().and_then(|(_, models)| newest_for(job, models).cloned());
+    found.unwrap_or_else(|| {
+        let id = job.setting().1.to_string();
+        AiModel { name: id.clone(), id, ..AiModel::default() }
+    })
+}
+
+/// The model `job` runs on: the one chosen, else its default.
+// Spec: AI-4, AI-21
+pub fn model_for(conn: &mut Conn, job: Job) -> String {
+    let model = stored_model(conn, job.setting().0);
+    if model.is_empty() { default_model(job).id } else { model }
+}
 
 pub fn image_model(conn: &mut Conn) -> String {
-    let model = stored_model(conn, "image_model");
-    if model.is_empty() { DEFAULT_IMAGE_MODEL.to_string() } else { model }
+    model_for(conn, Job::Pictures)
 }
-
-/// Finds the things in a scene lesson's picture unless another model is
-/// chosen: Gemini Flash reads pictures well, is good at boxing things in
-/// them, keeps to a JSON schema, and costs a fraction of a cent a picture.
-pub const DEFAULT_VISION_MODEL: &str = "google/gemini-2.5-flash";
 
 pub fn vision_model(conn: &mut Conn) -> String {
-    let model = stored_model(conn, "vision_model");
-    if model.is_empty() { DEFAULT_VISION_MODEL.to_string() } else { model }
+    model_for(conn, Job::Vision)
 }
 
-/// Hears the learner speak (speaking cards, the mic in the chat boxes)
-/// unless another model is chosen: Gemini Flash takes sound in the chat API
-/// (an `input_audio` part), knows Polish well, keeps to a JSON schema, and a
-/// few seconds of speech cost a fraction of a cent.
-pub const DEFAULT_HEARING_MODEL: &str = "google/gemini-2.5-flash";
-
 pub fn hearing_model(conn: &mut Conn) -> String {
-    let model = stored_model(conn, "hearing_model");
-    if model.is_empty() { DEFAULT_HEARING_MODEL.to_string() } else { model }
+    model_for(conn, Job::Hearing)
+}
+
+/// Loads the catalogue unless one loaded within a day is at hand, so the
+/// defaults follow it. A failure leaves them where they were.
+pub async fn keep_catalogue() {
+    let fresh = catalogue().as_ref().is_some_and(|(at, _)| at.elapsed() < CATALOGUE_FRESH);
+    if !fresh {
+        let _ = list_models().await;
+    }
 }
 
 #[derive(Serialize)]
@@ -111,21 +320,27 @@ pub async fn generate_image_shaped(
     // Kept alive while it waits on the network (work.rs): the app may be
     // put in the background meanwhile.
     let _busy = crate::work::busy(WORKING);
-    let response = crate::http::api()
-        .post(format!("{BASE_URL}/chat/completions"))
-        .bearer_auth(key)
-        .header("HTTP-Referer", "https://github.com/madsbuch/learn-polish")
-        .header("X-Title", "Polski")
-        .json(&ImageRequest {
-            model,
-            messages: [ImageAsk { role: "user", content: prompt }],
-            modalities: ["image", "text"],
-            image_config: aspect_ratio.map(|aspect_ratio| ImageConfig { aspect_ratio }),
-            usage: UsageRequest { include: true },
-        })
-        .send()
-        .await?;
-    let status = response.status();
+    let request = ImageRequest {
+        model,
+        messages: [ImageAsk { role: "user", content: prompt }],
+        modalities: ["image", "text"],
+        image_config: aspect_ratio.map(|aspect_ratio| ImageConfig { aspect_ratio }),
+        usage: UsageRequest { include: true },
+    };
+    let request = &request;
+    // Spec: AI-17
+    let (status, text) = with_retries(model, || async move {
+        let (status, text) = post_once(key, request).await?;
+        if status.is_success() {
+            return Ok((status, text));
+        }
+        let detail = serde_json::from_str::<ChatResponse>(&text)
+            .ok()
+            .and_then(|parsed| parsed.error.map(|e| e.message))
+            .unwrap_or_else(|| text.chars().take(300).collect());
+        Err(failure_of(status.as_u16(), &detail, model))
+    })
+    .await?;
     /// What is read of an image reply.
     #[derive(Deserialize)]
     struct ImageReply {
@@ -163,9 +378,7 @@ pub async fn generate_image_shaped(
         #[serde(default)]
         cost: Option<f64>,
     }
-    let body: ImageReply = response
-        .json()
-        .await
+    let body: ImageReply = serde_json::from_str(&text)
         .map_err(|_| Error::msg(format!("OpenRouter returned an unexpected response ({status}).")))?;
     if let Some(error) = body.error {
         return Err(Error::msg(format!("OpenRouter: {}", error.message)));
@@ -569,6 +782,19 @@ struct Choice {
 #[derive(Deserialize)]
 struct ApiError {
     message: String,
+    /// OpenRouter's code for it: an HTTP status, as a number or text.
+    #[serde(default)]
+    code: Option<serde_json::Value>,
+}
+
+impl ApiError {
+    fn code(&self) -> Option<u16> {
+        match self.code.as_ref()? {
+            serde_json::Value::Number(n) => n.as_u64().and_then(|n| u16::try_from(n).ok()),
+            serde_json::Value::String(text) => text.parse().ok(),
+            _ => None,
+        }
+    }
 }
 
 /// Sends a completion request and returns the assistant's text.
@@ -607,53 +833,22 @@ async fn request(
     // Kept alive while it waits on the network (work.rs): the app may be
     // put in the background meanwhile.
     let _busy = crate::work::busy(WORKING);
-    let response = crate::http::api()
-        .post(format!("{BASE_URL}/chat/completions"))
-        .bearer_auth(key)
-        // OpenRouter uses these for attribution on its dashboard.
-        .header("HTTP-Referer", "https://github.com/madsbuch/learn-polish")
-        .header("X-Title", "Polski")
-        .json(&ChatRequest {
-            model,
-            messages: cached_messages(model, messages),
-            temperature,
-            max_tokens,
-            stream: false,
-            tools: None,
-            response_format,
-            usage: UsageRequest { include: true },
-        })
-        .send()
-        .await?;
-
-    let status = response.status();
-    let body = response.text().await?;
-
-    let parsed: ChatResponse = serde_json::from_str(&body).map_err(|_| {
-        Error::msg(format!(
-            "OpenRouter returned an unexpected response ({status}): {}",
-            body.chars().take(300).collect::<String>()
-        ))
-    })?;
-
-    if let Some(error) = parsed.error {
-        return Err(Error::msg(format!("OpenRouter: {}", error.message)));
-    }
-    if !status.is_success() {
-        return Err(Error::msg(format!("OpenRouter returned HTTP {status}")));
-    }
-
-    let tokens = parsed.usage.as_ref().map(Usage::tokens).unwrap_or_default();
-    let cost = parsed.usage.and_then(|u| u.cost);
-    let choice = parsed.choices.into_iter().next();
-    let truncated = choice.as_ref().and_then(|c| c.finish_reason.as_deref()) == Some("length");
-    match choice.and_then(|c| c.message.content).filter(|text| !text.trim().is_empty()) {
-        Some(text) => Ok(Reply { text, truncated, cost, tokens }),
-        None if truncated => Err(Error::msg(
-            "The model used up its room thinking and gave no answer. Try again, or pick another model in Settings.",
-        )),
-        None => Err(Error::msg("OpenRouter returned an empty answer.")),
-    }
+    let body = ChatRequest {
+        model,
+        messages: cached_messages(model, messages),
+        temperature,
+        max_tokens: max_tokens * ROOM,
+        stream: false,
+        tools: None,
+        response_format,
+        usage: UsageRequest { include: true },
+    };
+    let body = &body;
+    with_retries(model, || async move {
+        let (status, text) = post_once(key, body).await?;
+        reply_of(status, &text, model, "OpenRouter returned an empty answer.")
+    })
+    .await
 }
 
 /// The JSON in a model's reply, which may be wrapped in prose or a code
@@ -708,7 +903,7 @@ pub async fn look_at_image(
         }],
         "temperature": 0.1,
         // Room for a reasoning model's thinking as well as the boxes.
-        "max_tokens": 6000,
+        "max_tokens": 6000 * ROOM,
         "response_format": {
             "type": "json_schema",
             "json_schema": { "name": schema_name, "strict": true, "schema": schema },
@@ -716,46 +911,21 @@ pub async fn look_at_image(
         "usage": { "include": true },
     });
     let empty = format!("The model {model} said nothing about the picture. Pick one that reads images in Settings.");
-    post_for_reply(key, &body, &empty).await
+    post_for_reply(key, model, &body, &empty).await
 }
 
 /// Posts a ready-made chat request (pictures, sound) and reads its reply:
 /// the text, whether it was cut off, and what it cost. `empty` is the error
 /// when the model says nothing.
-async fn post_for_reply(key: &str, body: &serde_json::Value, empty: &str) -> Result<Reply> {
+async fn post_for_reply(key: &str, model: &str, body: &serde_json::Value, empty: &str) -> Result<Reply> {
     // Kept alive while it waits on the network (work.rs): the app may be
     // put in the background meanwhile.
     let _busy = crate::work::busy(WORKING);
-    let response = crate::http::api()
-        .post(format!("{BASE_URL}/chat/completions"))
-        .bearer_auth(key)
-        .header("HTTP-Referer", "https://github.com/madsbuch/learn-polish")
-        .header("X-Title", "Polski")
-        .json(body)
-        .send()
-        .await?;
-    let status = response.status();
-    let text = response.text().await?;
-    let parsed: ChatResponse = serde_json::from_str(&text).map_err(|_| {
-        Error::msg(format!(
-            "OpenRouter returned an unexpected response ({status}): {}",
-            text.chars().take(300).collect::<String>()
-        ))
-    })?;
-    if let Some(error) = parsed.error {
-        return Err(Error::msg(format!("OpenRouter: {}", error.message)));
-    }
-    if !status.is_success() {
-        return Err(Error::msg(format!("OpenRouter returned HTTP {status}")));
-    }
-    let tokens = parsed.usage.as_ref().map(Usage::tokens).unwrap_or_default();
-    let cost = parsed.usage.and_then(|u| u.cost);
-    let choice = parsed.choices.into_iter().next();
-    let truncated = choice.as_ref().and_then(|c| c.finish_reason.as_deref()) == Some("length");
-    match choice.and_then(|c| c.message.content).filter(|text| !text.trim().is_empty()) {
-        Some(text) => Ok(Reply { text, truncated, cost, tokens }),
-        None => Err(Error::msg(empty.to_string())),
-    }
+    with_retries(model, || async move {
+        let (status, text) = post_once(key, body).await?;
+        reply_of(status, &text, model, empty)
+    })
+    .await
 }
 
 /// Lets a model that hears listen to a recording (base64, in `format`:
@@ -783,7 +953,7 @@ pub async fn listen_to_audio(
         "temperature": 0.0,
         // A transcript is short; the room is for a reasoning model's
         // thinking, kept low so the answer comes quickly.
-        "max_tokens": 2000,
+        "max_tokens": 2000 * ROOM,
         "reasoning": { "effort": "low" },
         "response_format": {
             "type": "json_schema",
@@ -792,7 +962,7 @@ pub async fn listen_to_audio(
         "usage": { "include": true },
     });
     let empty = format!("The model {model} heard nothing. Pick one that takes sound in Settings → AI.");
-    post_for_reply(key, &body, &empty).await
+    post_for_reply(key, model, &body, &empty).await
 }
 
 // ---------------------------------------------------------------------------
@@ -814,6 +984,8 @@ struct StreamChunk {
 struct StreamChoice {
     #[serde(default)]
     delta: Delta,
+    #[serde(default)]
+    finish_reason: Option<String>,
 }
 
 #[derive(Deserialize, Default)]
@@ -857,6 +1029,8 @@ pub enum SseItem {
     /// What the whole request cost (USD credits, when reported) and how
     /// many tokens it took.
     Usage { cost: Option<f64>, tokens: Tokens },
+    /// The answer was cut off: it ran out of room.
+    Truncated,
     Done,
     Failed(String),
 }
@@ -907,6 +1081,9 @@ impl SseParser {
                 }
             }
             for choice in parsed.choices {
+                if choice.finish_reason.as_deref() == Some("length") {
+                    items.push(SseItem::Truncated);
+                }
                 match choice.delta.content {
                     Some(text) if !text.is_empty() => items.push(SseItem::Delta(text)),
                     _ => {}
@@ -978,6 +1155,10 @@ impl ToolCallAssembler {
 
 /// Streams one turn, optionally offering tools. Text fragments go to
 /// `on_delta` as they arrive; tool calls are assembled and returned whole.
+/// A turn that fails for a passing reason before any of its text was shown
+/// is tried again (AI-17); once text has been shown, it is not, so nothing
+/// is said twice.
+// Spec: AI-17, AI-19
 pub async fn stream_turn<F>(
     key: &str,
     model: &str,
@@ -991,9 +1172,39 @@ where
     // Kept alive while it waits on the network (work.rs): the app may be
     // put in the background meanwhile.
     let _busy = crate::work::busy(WORKING);
+    let mut waits = RETRY_WAITS.iter();
+    loop {
+        let mut shown = false;
+        let attempt = stream_once(key, model, messages, tools, &mut |delta: &str| {
+            shown = true;
+            on_delta(delta);
+        })
+        .await;
+        match attempt {
+            Ok(turn) => return Ok(turn),
+            Err(Failure::Lasting(error)) => return Err(error),
+            Err(Failure::Passing(why)) if shown => {
+                return Err(Error::msg(format!("{why} The answer broke off.")));
+            }
+            Err(Failure::Passing(why)) => match waits.next() {
+                Some(secs) => retry_after(model, &why, *secs).await,
+                None => return Err(Error::msg(why)),
+            },
+        }
+    }
+}
+
+/// One go at streaming a turn.
+async fn stream_once(
+    key: &str,
+    model: &str,
+    messages: &[Wire],
+    tools: Option<&serde_json::Value>,
+    on_delta: &mut impl FnMut(&str),
+) -> std::result::Result<Turn, Failure> {
     use futures_util::StreamExt;
 
-    let response = crate::http::api()
+    let response = crate::http::ai()
         .post(format!("{BASE_URL}/chat/completions"))
         .bearer_auth(key)
         .header("HTTP-Referer", "https://github.com/madsbuch/learn-polish")
@@ -1004,7 +1215,7 @@ where
             messages: cached_messages(model, messages),
             temperature: 0.4,
             // Room for a whole course's worth of tool arguments.
-            max_tokens: if tools.is_some() { 8000 } else { 1200 },
+            max_tokens: if tools.is_some() { 8000 } else { 1200 } * ROOM,
             stream: true,
             tools,
             response_format: None,
@@ -1020,7 +1231,7 @@ where
             .ok()
             .and_then(|parsed| parsed.error.map(|e| e.message))
             .unwrap_or_else(|| body.chars().take(300).collect());
-        return Err(Error::msg(format!("OpenRouter ({status}): {detail}")));
+        return Err(failure_of(status.as_u16(), &detail, model));
     }
 
     let mut stream = response.bytes_stream();
@@ -1029,32 +1240,51 @@ where
     let mut calls = ToolCallAssembler::default();
     let mut cost = None;
     let mut tokens = Tokens::default();
+    let mut truncated = false;
+    let mut done = false;
 
-    'read: while let Some(chunk) = stream.next().await {
-        for item in parser.push(&String::from_utf8_lossy(&chunk?)) {
+    'read: loop {
+        // OpenRouter keeps a stream warm with comments while the model
+        // thinks: silence this long means it has died.
+        // Spec: AI-20
+        let chunk = match tokio::time::timeout(SILENCE, stream.next()).await {
+            Err(_) => return Err(Failure::Passing(format!("OpenRouter sent nothing for {} s.", SILENCE.as_secs()))),
+            Ok(None) => break 'read,
+            Ok(Some(chunk)) => chunk?,
+        };
+        for item in parser.push(&String::from_utf8_lossy(&chunk)) {
             match item {
                 SseItem::Delta(delta) => {
                     text.push_str(&delta);
                     on_delta(&delta);
                 }
-                SseItem::ToolCall { index, id, name, arguments } => {
-                    calls.push(index, id, name, &arguments)
-                }
+                SseItem::ToolCall { index, id, name, arguments } => calls.push(index, id, name, &arguments),
                 SseItem::Usage { cost: value, tokens: used } => {
                     cost = value.or(cost);
                     tokens = used;
                 }
-                SseItem::Done => break 'read,
-                SseItem::Failed(message) => {
-                    return Err(Error::msg(format!("OpenRouter: {message}")))
+                SseItem::Truncated => truncated = true,
+                SseItem::Done => {
+                    done = true;
+                    break 'read;
                 }
+                // An upstream provider failed partway: it passes.
+                SseItem::Failed(message) => return Err(Failure::Passing(format!("OpenRouter: {message}"))),
             }
         }
     }
 
     let tool_calls = calls.finish();
     if text.trim().is_empty() && tool_calls.is_empty() {
-        return Err(Error::msg("OpenRouter returned an empty answer."));
+        return Err(if truncated {
+            Failure::Lasting(Error::msg(
+                "The model used up its room thinking and gave no answer. Try again, or pick another model in Settings.",
+            ))
+        } else if done {
+            Failure::Passing("OpenRouter returned an empty answer.".into())
+        } else {
+            Failure::Passing("The connection to OpenRouter closed before an answer came.".into())
+        });
     }
     Ok(Turn { text, tool_calls, cost, tokens })
 }
@@ -1138,7 +1368,9 @@ async fn fetch_catalogue(query: &str) -> Result<Vec<AiModel>> {
 }
 
 pub async fn list_models() -> Result<Vec<AiModel>> {
-    fetch_catalogue("").await
+    let models = fetch_catalogue("").await?;
+    *catalogue() = Some((std::time::Instant::now(), models.clone()));
+    Ok(models)
 }
 
 #[derive(Serialize)]
@@ -1342,6 +1574,112 @@ mod tests {
     }
 
     use super::*;
+
+    fn passes(failure: &Failure) -> bool {
+        matches!(failure, Failure::Passing(_))
+    }
+
+    // Spec: AI-17, AI-18, AI-22
+    #[test]
+    fn passing_failures_are_told_from_lasting_ones() {
+        for code in [408, 429, 500, 502, 503, 504] {
+            assert!(passes(&failure_of(code, "busy", "m")), "{code}");
+        }
+        for code in [400, 401, 402, 403] {
+            assert!(!passes(&failure_of(code, "no", "m")), "{code}");
+        }
+        let gone = failure_of(400, "google/old is not a valid model ID", "google/old");
+        let Failure::Lasting(error) = gone else { panic!("a model that is gone is lasting") };
+        assert!(error.to_string().contains("no longer offers google/old"));
+        // No provider can take the request (tools): not "gone".
+        let Failure::Lasting(error) = failure_of(404, "No endpoints found that support tool use", "m") else {
+            panic!("lasting")
+        };
+        assert!(error.to_string().contains("No endpoints"));
+    }
+
+    // Spec: AI-17
+    #[test]
+    fn an_empty_answer_passes_but_one_cut_off_does_not() {
+        let ok = reqwest::StatusCode::OK;
+        let empty = r#"{"choices":[{"message":{"role":"assistant","content":""},"finish_reason":"stop"}]}"#;
+        assert!(passes(&reply_of(ok, empty, "m", "empty").unwrap_err()));
+        let cut = r#"{"choices":[{"message":{"role":"assistant","content":""},"finish_reason":"length"}]}"#;
+        assert!(!passes(&reply_of(ok, cut, "m", "empty").unwrap_err()));
+        let upstream = r#"{"error":{"message":"Provider returned error","code":502}}"#;
+        assert!(passes(&reply_of(ok, upstream, "m", "empty").unwrap_err()));
+        let key = r#"{"error":{"message":"No auth credentials found","code":401}}"#;
+        assert!(!passes(&reply_of(reqwest::StatusCode::UNAUTHORIZED, key, "m", "empty").unwrap_err()));
+        let answer = r#"{"choices":[{"message":{"role":"assistant","content":"Cześć"},"finish_reason":"stop"}]}"#;
+        assert_eq!(reply_of(ok, answer, "m", "empty").unwrap().text, "Cześć");
+    }
+
+    // Spec: AI-17
+    #[tokio::test]
+    async fn passing_failures_are_tried_again_and_lasting_ones_not() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let tries = AtomicUsize::new(0);
+        let answered: Result<u8> = with_retries("m", || async {
+            if tries.fetch_add(1, Ordering::SeqCst) < 2 {
+                Err(Failure::Passing("empty".into()))
+            } else {
+                Ok(7)
+            }
+        })
+        .await;
+        assert_eq!((answered.unwrap(), tries.load(Ordering::SeqCst)), (7, 1 + RETRY_WAITS.len()));
+        let tries = AtomicUsize::new(0);
+        let refused: Result<u8> = with_retries("m", || async {
+            tries.fetch_add(1, Ordering::SeqCst);
+            Err(Failure::Lasting(Error::msg("no key")))
+        })
+        .await;
+        assert!(refused.is_err());
+        assert_eq!(tries.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn a_stream_cut_off_says_so() {
+        let mut parser = SseParser::default();
+        let items = parser.push("data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"length\"}]}\n");
+        assert_eq!(items, vec![SseItem::Truncated]);
+    }
+
+    // Spec: AI-21
+    #[test]
+    fn defaults_are_the_newest_of_their_family() {
+        let model = |id: &str, created: i64, vision: bool, hears: bool, images: bool| AiModel {
+            id: id.into(),
+            name: id.into(),
+            created,
+            vision,
+            hears,
+            images,
+            ..AiModel::default()
+        };
+        let catalogue = vec![
+            model("google/gemini-2.5-flash", 1, true, true, false),
+            model("google/gemini-3-flash", 2, true, true, false),
+            model("google/gemini-3.5-flash-preview", 3, true, true, false),
+            model("google/gemini-3-flash-lite", 4, true, true, false),
+            model("google/gemini-3-pro", 5, true, true, false),
+            model("google/gemini-3-flash-image-preview", 6, true, false, true),
+            model("google/gemini-2.5-flash-image", 1, true, false, true),
+            model("openai/gpt-5-mini", 9, true, false, false),
+        ];
+        let id = |job| newest_for(job, &catalogue).map(|m| m.id.clone());
+        // Released before preview; not lite, not pro.
+        assert_eq!(id(Job::Vision).as_deref(), Some("google/gemini-3-flash"));
+        assert_eq!(id(Job::Hearing).as_deref(), Some("google/gemini-3-flash"));
+        assert_eq!(id(Job::Pictures).as_deref(), Some("google/gemini-2.5-flash-image"));
+        // With only a preview of the family, the preview.
+        let previews = vec![model("google/gemini-3-flash-image-preview", 6, true, false, true)];
+        assert_eq!(
+            newest_for(Job::Pictures, &previews).map(|m| m.id.as_str()),
+            Some("google/gemini-3-flash-image-preview")
+        );
+        assert!(newest_for(Job::Hearing, &previews).is_none());
+    }
 
     #[test]
     fn wav_header_describes_the_payload() {

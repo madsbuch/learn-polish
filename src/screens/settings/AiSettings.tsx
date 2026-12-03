@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Benchmark } from "../../components/Benchmark";
 import { CostCenter } from "../../components/CostCenter";
 import { ModelSetting } from "../../components/ModelPicker";
 import { Button, Card, Field, Inline, List, ListItem, Screen, Section, SettingRow, Stack } from "../../design";
 import { api } from "../../lib/api";
+import type { DefaultModels } from "../../lib/schemas";
 import { toast } from "../../lib/toast";
 import { useSettingsActions, type SettingsPageProps } from "./actions";
 
@@ -13,6 +14,17 @@ export function AiSettings({ settings, onSettings, onBack }: SettingsPageProps) 
   const { busy, patch, run } = useSettingsActions(onSettings);
   const [keyDraft, setKeyDraft] = useState("");
   const [benchmark, setBenchmark] = useState(false);
+  // What the jobs with a default run on now: the newest of their family in
+  // OpenRouter's catalogue.
+  // Spec: AI-21
+  const [defaults, setDefaults] = useState<DefaultModels | null>(null);
+  useEffect(() => {
+    void api
+      .aiDefaults()
+      .then(setDefaults)
+      .catch(() => {});
+  }, []);
+  const byDefault = (name: string | undefined) => (name ? `Default (${name})` : "Default");
   // Every model row shares the starred models.
   const models = {
     favorites: settings.favoriteModels ?? [],
@@ -179,7 +191,7 @@ export function AiSettings({ settings, onSettings, onBack }: SettingsPageProps) 
             label="Course pictures"
             job="pictures"
             value={settings.imageModel}
-            fallback="Default (Gemini 2.5 Flash Image)"
+            fallback={byDefault(defaults?.pictures)}
             need="images"
             {...models}
             onChange={(model) => patch({ imageModel: model }, "image-model")}
@@ -188,7 +200,7 @@ export function AiSettings({ settings, onSettings, onBack }: SettingsPageProps) 
             label="Finding things in scenes"
             job="scene spots"
             value={settings.visionModel}
-            fallback="Default (Gemini 2.5 Flash)"
+            fallback={byDefault(defaults?.vision)}
             need="vision"
             {...models}
             onChange={(model) => patch({ visionModel: model }, "vision-model")}
@@ -197,7 +209,7 @@ export function AiSettings({ settings, onSettings, onBack }: SettingsPageProps) 
             label="Hearing you speak"
             job="hearing"
             value={settings.hearingModel}
-            fallback="Default (Gemini 2.5 Flash)"
+            fallback={byDefault(defaults?.hearing)}
             need="hearing"
             {...models}
             onChange={(model) => patch({ hearingModel: model }, "hearing-model")}

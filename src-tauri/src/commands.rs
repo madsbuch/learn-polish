@@ -8,7 +8,7 @@
 use diesel::connection::SimpleConnection;
 use diesel::prelude::*;
 use diesel::sql_types::Text;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use tauri::State;
 
 
@@ -425,6 +425,27 @@ pub async fn kie_clear_key(db: State<'_, Db>) -> Result<Settings> {
 #[tauri::command]
 pub async fn ai_list_models() -> Result<Vec<AiModel>> {
     ai::list_models().await
+}
+
+/// What the jobs with a default model run on when none is chosen: the names
+/// Settings shows ("Default (…)").
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DefaultModels {
+    pub pictures: String,
+    pub vision: String,
+    pub hearing: String,
+}
+
+// Spec: AI-21
+#[tauri::command]
+pub async fn ai_defaults() -> Result<DefaultModels> {
+    ai::keep_catalogue().await;
+    Ok(DefaultModels {
+        pictures: ai::default_model(ai::Job::Pictures).name,
+        vision: ai::default_model(ai::Job::Vision).name,
+        hearing: ai::default_model(ai::Job::Hearing).name,
+    })
 }
 
 /// Verifies the stored key with the cheapest possible round trip.

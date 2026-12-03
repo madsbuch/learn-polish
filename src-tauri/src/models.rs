@@ -367,7 +367,7 @@ pub struct TutorAction {
     pub lesson_id: Option<LessonId>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AiModel {
     pub id: String,

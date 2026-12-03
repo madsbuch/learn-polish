@@ -72,6 +72,7 @@ import {
   SyncOfferSchema,
   SyncStatusSchema,
   AiModelSchema,
+  DefaultModelsSchema,
   AnswerResultSchema,
   ArticleViewSchema,
   AudioCacheStatsSchema,
@@ -404,6 +405,8 @@ export const api = {
   aiClearKey: () => call(SettingsSchema, "ai_clear_key"),
   aiTestKey: () => call(z.string(), "ai_test_key"),
   aiListModels: () => call(z.array(AiModelSchema), "ai_list_models"),
+  /** What pictures, scenes and hearing run on when no model is chosen. */
+  aiDefaults: () => call(DefaultModelsSchema, "ai_defaults"),
   /** Tokens each feature used over the last 30 days. */
   aiUsage: () => call(z.array(FeatureUsageSchema), "ai_usage"),
   /** Runs the benchmark on a model (progress: `bench://progress`). */

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 
 import {
+  Badge,
   Banner,
   List,
   ListEmpty,
@@ -230,16 +231,22 @@ export function ModelSetting({
   }, []);
   const current = models?.find((model) => model.id === value);
   const estimate = current ? monthlyLine(monthly(current, job, usage)) : null;
+  // Chosen, but no longer in OpenRouter's catalogue.
+  // Spec: AI-22
+  const gone = value !== "" && models !== null && models.length > 0 && current === undefined;
 
   return (
     <>
       <ListItem
         title={label}
         subtitle={
-          value
-            ? `${current?.name ?? value}${current ? ` · ${estimate ?? priceLine(current)}` : ""}`
-            : (fallback ?? "None chosen yet")
+          gone
+            ? `${value} is no longer offered — pick another`
+            : value
+              ? `${current?.name ?? value}${current ? ` · ${estimate ?? priceLine(current)}` : ""}`
+              : (fallback ?? "None chosen yet")
         }
+        trailing={gone ? <Badge tone="crimson">Gone</Badge> : undefined}
         onClick={() => setOpen(true)}
       />
       {open ? (
