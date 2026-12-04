@@ -38,6 +38,7 @@ import { LessonPage } from "./screens/LessonPage";
 import { AudioScreen } from "./screens/AudioScreen";
 import { XpDayScreen } from "./screens/XpDayScreen";
 import { QuickGames } from "./screens/QuickGames";
+import { PlacementReportScreen, PlacementScreen } from "./screens/Placement";
 import { setHapticsEnabled } from "./lib/haptics";
 import { CheckIn, type Writing } from "./screens/CheckIn";
 import { Music, preloadLibrary, SongScreen } from "./screens/Music";
@@ -712,8 +713,14 @@ export default function App() {
             onOpenDay={(day) => open({ kind: "day", day })}
             onOpenInsights={(start) => open({ kind: "insight", page: start })}
             onAskTutor={askTutor}
+            onOpenPlacement={() => open({ kind: "placement" })}
+            onOpenPlacementReport={(id) => open({ kind: "placementReport", id })}
           />
         );
+      case "placement":
+        return <PlacementScreen onBack={goUp} onDone={() => void refresh()} onAskTutor={askTutor} />;
+      case "placementReport":
+        return <PlacementReportScreen id={last.id} onBack={goUp} />;
       case "insight":
         return (
           <Insights
@@ -785,6 +792,7 @@ export default function App() {
           onOpenTutor={(ask) => (ask ? askTutor(ask) : goTab("tutor"))}
           onOpenProgress={() => open({ kind: "progress" })}
           onOpenGames={() => open({ kind: "games" })}
+          onOpenPlacement={() => open({ kind: "placement" })}
           onOpenXpDay={(day) => open({ kind: "day", day })}
           onOpenSearch={() => open({ kind: "search" })}
         />

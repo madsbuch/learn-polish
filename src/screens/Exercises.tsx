@@ -23,6 +23,7 @@ import {
   useStagger,
 } from "../design";
 import { lessonMinutes, minutes } from "../lib/lessons";
+import { PlacementEntry, usePlacementStatus } from "./Placement";
 import type { Lesson, LessonOverview, Stats, CourseProgress } from "../lib/schemas";
 
 function greeting(): string {
@@ -92,9 +93,12 @@ export function Exercises({
   onOpenTutor,
   onOpenProgress,
   onOpenGames,
+  onOpenPlacement,
   onOpenXpDay,
   onOpenSearch,
 }: {
+  /** Takes a placement: the first, or one due. */
+  onOpenPlacement: () => void;
   overview: LessonOverview;
   stats: Stats;
   courses: CourseProgress[];
@@ -137,6 +141,10 @@ export function Exercises({
     </>
   ) : null;
   const rise = useStagger();
+  const placement = usePlacementStatus(stats.totalXp);
+  const firstPlacement = placement?.ready && placement.first ? (
+    <PlacementEntry status={placement} onOpen={onOpenPlacement} />
+  ) : null;
 
   return (
     <Screen
@@ -153,6 +161,7 @@ export function Exercises({
       }
     >
       <div className="practice-layout">
+        {firstPlacement ? <div className="practice-placement">{firstPlacement}</div> : null}
         {courses.length > 0 || stats.totalXp > 0 ? (
           <div className={rise ? `practice-today ${rise}` : "practice-today"}>
             {courses.length > 0 ? (
@@ -281,6 +290,7 @@ export function Exercises({
                     chevron
                     onClick={onOpenProgress}
                   />
+                  {placement?.due ? <PlacementEntry status={placement} onOpen={onOpenPlacement} /> : null}
                   {stats.wordsSeen >= 4 ? (
                     <ListItem
                       leading={<Avatar>🃏</Avatar>}

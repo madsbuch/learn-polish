@@ -36,7 +36,15 @@
     },
     {
       "id": "PRIN-2",
-      "text": "A level (CEFR, A1 to C2) describes material and never limits what can be made or practised: a request at any level is made as asked."
+      "text": "A level (CEFR, A1 to C2) describes material, and a bracket describes the learner; neither limits what can be made or practised: a request at any level is made as asked.",
+      "version": 2,
+      "history": [
+        {
+          "version": 1,
+          "text": "A level (CEFR, A1 to C2) describes material and never limits what can be made or practised: a request at any level is made as asked.",
+          "reason": "Placement puts the learner in brackets; they describe, like levels, and limit nothing."
+        }
+      ]
     },
     {
       "id": "PRIN-3",

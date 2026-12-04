@@ -128,6 +128,96 @@ pub fn id_of(key: &str) -> GrammarTagId {
 }
 
 /// Every tag's key, for the tutor's tool schemas (an enum).
+/// The CEFR level at which each structure is first needed in use: the
+/// usual order of courses in Polish as a foreign language, with a form's
+/// choice placed by processability (Pienemann 1998) — cases after
+/// prepositions of place and the instrumental after być at A1, the
+/// genitive, past and aspect at A2, the masculine personal plural, numerals
+/// from five and the conditional at B1. What placement weighs an answer on
+/// a tagged item by (placement.rs).
+// Spec: PLC-5
+pub const LEVELS: &[(&str, &str)] = &[
+    ("nominative", "A1"),
+    ("accusative", "A1"),
+    ("locative", "A1"),
+    ("w-locative", "A1"),
+    ("na-locative", "A1"),
+    ("instrumental", "A1"),
+    ("genitive", "A2"),
+    ("dative", "A2"),
+    ("vocative", "A2"),
+    ("w-accusative", "A2"),
+    ("na-accusative", "A2"),
+    ("do-genitive", "A2"),
+    ("z-genitive", "A2"),
+    ("z-instrumental", "A1"),
+    ("od-genitive", "A2"),
+    ("bez-genitive", "A2"),
+    ("dla-genitive", "A2"),
+    ("u-genitive", "A2"),
+    ("obok-genitive", "A2"),
+    ("o-locative", "A2"),
+    ("po-locative", "A2"),
+    ("przy-locative", "B1"),
+    ("place-instrumental", "A2"),
+    ("motion-accusative", "B1"),
+    ("negation-genitive", "A2"),
+    ("present", "A1"),
+    ("past", "A2"),
+    ("future-simple", "A2"),
+    ("future-compound", "A2"),
+    ("imperfective", "A2"),
+    ("perfective", "A2"),
+    ("aspect-pair", "B1"),
+    ("imperative", "A2"),
+    ("conditional", "B1"),
+    ("infinitive", "A1"),
+    ("conj-am", "A1"),
+    ("conj-e-esz", "A1"),
+    ("conj-e-isz", "A1"),
+    ("byc", "A1"),
+    ("miec", "A1"),
+    ("reflexive", "A1"),
+    ("modal", "A1"),
+    ("motion-verbs", "A2"),
+    ("person-1sg", "A1"),
+    ("person-2sg", "A1"),
+    ("person-3sg", "A1"),
+    ("person-1pl", "A1"),
+    ("person-2pl", "A1"),
+    ("person-3pl", "A1"),
+    ("formal-address", "A1"),
+    ("gender", "A1"),
+    ("adjective-agreement", "A1"),
+    ("plural", "A1"),
+    ("masculine-personal", "B1"),
+    ("animate-accusative", "A2"),
+    ("possessives", "A1"),
+    ("pronoun-cases", "A2"),
+    ("demonstratives", "A1"),
+    ("comparison", "A2"),
+    ("adverbs", "A2"),
+    ("diminutives", "B1"),
+    ("numbers", "A1"),
+    ("numbers-2-4", "A2"),
+    ("numbers-5", "B1"),
+    ("ordinals", "A2"),
+    ("time-dates", "A1"),
+    ("question-words", "A1"),
+    ("czy-questions", "A1"),
+    ("negation", "A1"),
+    ("word-order", "A1"),
+    ("impersonal", "B1"),
+    ("subordinate", "A2"),
+    ("relative", "B1"),
+    ("politeness", "A1"),
+];
+
+/// A tag's CEFR level (see [`LEVELS`]).
+pub fn level_of(key: &str) -> Option<&'static str> {
+    LEVELS.iter().find(|(k, _)| *k == key).map(|(_, level)| *level)
+}
+
 pub fn keys() -> Vec<&'static str> {
     TAGS.iter().map(|t| t.key).collect()
 }
@@ -798,6 +888,18 @@ mod tests {
         }
         assert_eq!(id_of("w-locative"), id_of("w-locative"));
         assert!(id_of("w-locative").to_string().starts_with("gr_"));
+    }
+
+    // Spec: PLC-5
+    #[test]
+    fn every_tag_has_one_level() {
+        for t in TAGS {
+            assert!(level_of(t.key).is_some(), "{} has no level", t.key);
+        }
+        assert_eq!(LEVELS.len(), TAGS.len(), "a level for a tag that is not in TAGS");
+        for (_, level) in LEVELS {
+            assert!(crate::levels::LEVELS.contains(level), "{level}");
+        }
     }
 
     #[test]

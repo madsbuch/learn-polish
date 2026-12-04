@@ -69,6 +69,8 @@ mod topics;
 mod wordlinks;
 mod rawlog;
 mod contexts;
+mod frequency;
+mod placement;
 
 
 use tauri::{Emitter, Manager};
@@ -320,6 +322,15 @@ pub fn run() {
             tutor::tutor_stop,
             courses::commands::course_delete,
             courses::commands::course_close,
+            placement::commands::placement_status,
+            placement::commands::placement_reports,
+            placement::commands::placement_begin,
+            placement::commands::placement_checklist,
+            placement::commands::placement_dictation,
+            placement::commands::placement_sounds,
+            placement::commands::placement_items,
+            placement::commands::placement_writing_task,
+            placement::commands::placement_finish,
             courses::commands::course_gaps,
             courses::commands::course_rename,
             commands::export_database,
@@ -4276,6 +4287,7 @@ INSERT INTO files (id, kind, name, mime, size, sha256, bytes, created_at) VALUES
             ("list_lessons", serde_json::json!({ "which": "study" })),
             ("get_lesson", serde_json::json!({ "lesson_id": drill.id })),
             ("get_progress", serde_json::json!({})),
+            ("get_placement", serde_json::json!({})),
             ("search_vocabulary", serde_json::json!({ "query": "dzień" })),
             ("list_songs", serde_json::json!({})),
             ("get_song", serde_json::json!({ "song_id": song(1) })),
@@ -4296,6 +4308,60 @@ INSERT INTO files (id, kind, name, mime, size, sha256, bytes, created_at) VALUES
         lessons::overview(&mut conn).unwrap();
         songs::gather_context(&mut conn).unwrap();
         session::build_lesson(&mut conn, drill.id).unwrap();
+    }
+
+    /// A placement's report: kept as written, paid once a cadence, its
+    /// milestones only the first time, and free to go down.
+    // Spec: PLC-12, PLC-13, PLC-16, PLC-17
+    #[test]
+    fn placements_are_kept_paid_once_and_follow_the_evidence() {
+        use crate::placement::{Finish, InterviewAnswer};
+        let mut conn = scratch_db("placements");
+        let answers = |right: bool| -> Vec<InterviewAnswer> {
+            (0..12)
+                .map(|i| InterviewAnswer {
+                    competence: "vocabulary-control".into(),
+                    kind: "choice".into(),
+                    difficulty: 3.0,
+                    prompt: format!("q{i}"),
+                    expected: "a".into(),
+                    given: if right { "a".into() } else { "b".into() },
+                    options: vec!["a".into(), "b".into()],
+                    pseudo: false,
+                })
+                .collect()
+        };
+        let finish = |right: bool| Finish { kind: "asked".into(), answers: answers(right), ..Default::default() };
+        let xp0 = stats::total_xp(&mut conn).unwrap();
+        let high = placement::write(&mut conn, &finish(true), None).unwrap();
+        let control = |p: &placement::Placement| {
+            p.report.competences.iter().find(|c| c.key == "vocabulary-control").unwrap().clone()
+        };
+        assert!(placement::value_of(&control(&high).bracket).unwrap() >= 3.0, "{:?}", control(&high));
+        assert_eq!(high.report.xp, placement::XP);
+        assert!(high.report.milestones.iter().any(|m| m.competence == "vocabulary-control"));
+        assert_eq!(stats::total_xp(&mut conn).unwrap(), xp0 + placement::XP);
+        // Every answer is in the learning log, as the interview's.
+        let logged: i64 = crate::schema::attempts::table
+            .filter(crate::schema::attempts::source.eq("placement"))
+            .count()
+            .get_result(&mut conn)
+            .unwrap();
+        assert_eq!(logged, 12);
+        assert!(placement::practice_answers(&mut conn, 0).unwrap().is_empty(), "the interview's answers are not practice");
+
+        let low = placement::write(&mut conn, &finish(false), None).unwrap();
+        assert!(placement::value_of(&control(&low).bracket).unwrap() < placement::value_of(&control(&high).bracket).unwrap());
+        assert_eq!(control(&low).previous.as_deref(), Some(control(&high).bracket.as_str()));
+        assert_eq!(low.report.xp, 0, "one paid placement a cadence");
+        assert!(low.report.milestones.is_empty());
+        let again = placement::write(&mut conn, &finish(true), None).unwrap();
+        assert!(again.report.milestones.is_empty(), "a bracket reached before is no milestone: {:?} {:?} {:?}", again.report.milestones, control(&high), control(&again));
+        // The first report is as it was written.
+        let all = placement::all(&mut conn).unwrap();
+        assert_eq!(all.len(), 3);
+        assert_eq!(all.iter().find(|p| p.id == high.id).unwrap().report, high.report);
+        assert!(!placement::status(&mut conn).unwrap().first);
     }
 
     /// Writes what the core sends the screens, for each shape, to
@@ -4376,6 +4442,32 @@ INSERT INTO files (id, kind, name, mime, size, sha256, bytes, created_at) VALUES
         write("AnswerResult.almost", &almost);
         write("CourseProgress.list", &stats::course_progress(&mut conn).unwrap());
         write("CourseGaps", &courses::gaps(&mut conn, basics).unwrap());
+        write("PlacementProvisional.list", &placement::provisional(&mut conn).unwrap());
+        write("PlacementChecklistWord.list", &placement::checklist(2.0, false));
+        write("PlacementDictationWord.list", &placement::dictation(2.0, 4));
+        write("PlacementSoundItem.list", &placement::sounds(3));
+        let placed = placement::write(
+            &mut conn,
+            &placement::Finish {
+                kind: "first".into(),
+                goal: "To talk with my partner's family".into(),
+                writing: Some(placement::Writing { task: "Write to a friend.".into(), text: "Cześć!".into() }),
+                answers: vec![placement::InterviewAnswer {
+                    competence: "vocabulary-range".into(),
+                    kind: "checklist".into(),
+                    difficulty: 1.5,
+                    prompt: "dom".into(),
+                    expected: "yes".into(),
+                    given: "yes".into(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            None,
+        )
+        .unwrap();
+        write("Placement.list", &vec![placed]);
+        write("PlacementStatus", &placement::status(&mut conn).unwrap());
         write("CoursePictureStatus", &pictures::PictureStatus { course_id: basics, drawing: false, error: Some("No API key".into()) });
         let collected = stats::collect(&mut conn).unwrap();
         write("Stats", &collected);

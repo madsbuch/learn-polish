@@ -218,6 +218,17 @@
     {
       "id": "LRN-19",
       "text": "A page beside How to use, The science, says in plain words what each finding the app rests on is and what the app does about it, and cites the papers it comes from."
+    },
+    {
+      "id": "LRN-20",
+      "text": "The app knows the language's `frequency.lemmas` most common lemmas, most common first, counted from open corpora, and made-up words that look like the language; it ships them and their licence."
+    },
+    {
+      "id": "LRN-21",
+      "text": "The science page says how a placement is worked out, in plain words, and cites what its numbers rest on.",
+      "related": [
+        "placement#PLC-6"
+      ]
     }
   ],
   "related": [
@@ -227,5 +238,14 @@
     "lessons/mastery",
     "lessons/speaking",
     "gamification"
+  ],
+  "values": [
+    {
+      "id": "frequency.lemmas",
+      "type": "number",
+      "value": 5000,
+      "unit": "lemmas",
+      "description": "How many of the most common lemmas are ranked: the 5,000 Milton & Alexiou (2009) count vocabulary bands out of."
+    }
   ]
 }

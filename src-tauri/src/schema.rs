@@ -525,6 +525,21 @@ diesel::table! {
 }
 
 diesel::table! {
+    /// Every placement's report (placement.rs).
+    use diesel::sql_types::*;
+    use crate::ids::*;
+
+    placements (id) {
+        id -> PlacementIdSql,
+        at -> BigInt,
+        day -> BigInt,
+        device -> DeviceIdSql,
+        kind -> Text,
+        report -> Text,
+    }
+}
+
+diesel::table! {
     /// Every listen to a take or a radio bridge (listening.rs).
     use diesel::sql_types::*;
     use crate::ids::*;
@@ -966,6 +981,7 @@ diesel::allow_tables_to_appear_in_same_query!(
     song_tracks,
     bridges,
     listens,
+    placements,
     playlists,
     playlist_tracks,
     ai_costs,

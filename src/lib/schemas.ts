@@ -79,6 +79,8 @@ export const XpEntryIdSchema = typeId<"XpEntryId">("xp");
 export type XpEntryId = z.infer<typeof XpEntryIdSchema>;
 export const CostIdSchema = typeId<"CostId">("cost");
 export type CostId = z.infer<typeof CostIdSchema>;
+export const PlacementIdSchema = typeId<"PlacementId">("plc");
+export type PlacementId = z.infer<typeof PlacementIdSchema>;
 export const BenchRunIdSchema = typeId<"BenchRunId">("bench");
 export type BenchRunId = z.infer<typeof BenchRunIdSchema>;
 export const DeviceIdSchema = typeId<"DeviceId">("dev");
@@ -861,6 +863,94 @@ export const CourseGapsSchema = z.object({
   untaggedTopics: z.number(),
 });
 export type CourseGaps = z.infer<typeof CourseGapsSchema>;
+
+/** One competence in a placement's report (placement.rs CompetenceResult). */
+export const PlacementCompetenceSchema = z.object({
+  key: z.string(),
+  name: z.string(),
+  bracket: z.string(),
+  theta: z.number(),
+  sd: z.number(),
+  previous: z.string().nullable(),
+  practiceAnswers: z.number(),
+  practiceRight: z.number(),
+  interviewAnswers: z.number(),
+  interviewRight: z.number(),
+  quote: z.string(),
+});
+export type PlacementCompetence = z.infer<typeof PlacementCompetenceSchema>;
+
+/** A placement's report, written once (placement.rs Placement). */
+export const PlacementSchema = z.object({
+  id: PlacementIdSchema,
+  at: z.number(),
+  day: z.number(),
+  report: z.object({
+    v: z.number(),
+    kind: z.string(),
+    beginner: z.boolean(),
+    competences: z.array(PlacementCompetenceSchema),
+    advice: z.string(),
+    writing: z.object({ task: z.string(), text: z.string() }).nullable(),
+    xp: z.number(),
+    milestones: z.array(z.object({ competence: z.string(), name: z.string(), bracket: z.string() })),
+  }),
+});
+export type Placement = z.infer<typeof PlacementSchema>;
+
+/** Whether a placement is due, and the latest (placement.rs Status). */
+export const PlacementStatusSchema = z.object({
+  first: z.boolean(),
+  due: z.boolean(),
+  dueDay: z.number().nullable(),
+  ready: z.boolean(),
+  latest: PlacementSchema.nullable(),
+  maxItems: z.number(),
+});
+export type PlacementStatus = z.infer<typeof PlacementStatusSchema>;
+
+/** Where a competence stands from practice, before the interview. */
+export const PlacementProvisionalSchema = z.object({
+  key: z.string(),
+  name: z.string(),
+  bracket: z.string(),
+  theta: z.number(),
+  sd: z.number(),
+  settled: z.boolean(),
+  practiceAnswers: z.number(),
+});
+export type PlacementProvisional = z.infer<typeof PlacementProvisionalSchema>;
+
+export const PlacementChecklistWordSchema = z.object({ word: z.string(), pseudo: z.boolean(), difficulty: z.number() });
+export type PlacementChecklistWord = z.infer<typeof PlacementChecklistWordSchema>;
+export const PlacementDictationWordSchema = z.object({ word: z.string(), difficulty: z.number() });
+export type PlacementDictationWord = z.infer<typeof PlacementDictationWordSchema>;
+export const PlacementSoundItemSchema = z.object({
+  label: z.string(),
+  options: z.array(z.string()),
+  answer: z.string(),
+  difficulty: z.number(),
+});
+export type PlacementSoundItem = z.infer<typeof PlacementSoundItemSchema>;
+export const PlacementChoiceItemSchema = z.object({
+  prompt: z.string(),
+  options: z.array(z.string()),
+  answer: z.string(),
+  difficulty: z.number(),
+});
+export type PlacementChoiceItem = z.infer<typeof PlacementChoiceItemSchema>;
+
+/** An answer in the interview, sent back to be scored (placement.rs InterviewAnswer). */
+export interface PlacementAnswer {
+  competence: string;
+  kind: "checklist" | "choice" | "dictation" | "sounds";
+  difficulty: number;
+  prompt: string;
+  expected: string;
+  given: string;
+  options: string[];
+  pseudo: boolean;
+}
 
 export const CoursePictureStatusSchema = z.object({
   courseId: CourseIdSchema,

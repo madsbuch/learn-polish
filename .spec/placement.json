@@ -1,0 +1,305 @@
+{
+  "$schema": "https://raw.githubusercontent.com/madsbuch/better-github/main/schema/spec.schema.json",
+  "title": "Placement",
+  "summary": "Where the learner stands on each CEFR competence, from their practice and a monthly interview.",
+  "order": 5.5,
+  "description": "A placement puts the learner in a CEFR bracket for each competence the app can observe. It weighs the answers given in practice since the last placement, then an interview asks most where those leave it least sure. The first placement is how a new learner starts. Speaking is not placed: the app cannot judge it well enough.",
+  "related": [
+    "learning#LRN-20",
+    "learning#LRN-21",
+    "principles#PRIN-2",
+    "progress/insights",
+    "courses#CRS-13"
+  ],
+  "stories": [
+    {
+      "id": "US-PLC-1",
+      "as": "a learner",
+      "want": "to know where I stand in each part of the language, and how that moves month by month",
+      "soThat": "I see what holds me back and that I am getting somewhere",
+      "requirements": [
+        "#PLC-1",
+        "#PLC-11",
+        "#PLC-12",
+        "#PLC-13",
+        "#PLC-15"
+      ]
+    },
+    {
+      "id": "US-PLC-2",
+      "as": "a learner who already knows some of the language",
+      "want": "my first course to start where I am",
+      "soThat": "I don't drill what I know",
+      "requirements": [
+        "#PLC-14",
+        "#PLC-18"
+      ]
+    },
+    {
+      "id": "US-PLC-3",
+      "as": "a new learner",
+      "want": "my first minutes to show me that the tutor makes courses for me",
+      "soThat": "I know to ask it for what I want",
+      "requirements": [
+        "#PLC-18"
+      ]
+    },
+    {
+      "id": "US-PLC-4",
+      "as": "a learner who practises often",
+      "want": "a placement that doesn't ask what my practice already shows",
+      "soThat": "it is short",
+      "requirements": [
+        "#PLC-3",
+        "#PLC-6",
+        "#PLC-7"
+      ]
+    }
+  ],
+  "requirements": [
+    {
+      "id": "PLC-1",
+      "text": "A placement puts the learner in one of `placement.brackets` for each of `placement.competences`: the CEFR's communicative language competences that the app can observe."
+    },
+    {
+      "id": "PLC-2",
+      "text": "A bracket describes the learner; like a level, it never limits what can be made or practised.",
+      "related": [
+        "principles#PRIN-2"
+      ]
+    },
+    {
+      "id": "PLC-3",
+      "text": "Its evidence is the answers given since the last placement and the interview's. Of practice only cold answers count: a word's or sentence's first answer ever, or one given `placement.cold-gap` or more after its last. Spoken answers and the interview's own are not practice."
+    },
+    {
+      "id": "PLC-4",
+      "text": "An answer is weighed by how hard it was: a word's difficulty comes from its rank among the language's most common lemmas, by `placement.vocab-a2` to `placement.vocab-c2`; a grammar tag's from its level; recognising is easier by `placement.offset-recognition` and typing harder by `placement.offset-typed`.",
+      "related": [
+        "learning#LRN-20"
+      ]
+    },
+    {
+      "id": "PLC-5",
+      "text": "Every grammar tag has a CEFR level: the lowest at which it is usually taught for use, with a choice of forms placed by processability.",
+      "related": [
+        "learning#LRN-6"
+      ]
+    },
+    {
+      "id": "PLC-6",
+      "text": "Each competence's ability is the mean of what a Rasch model of its answers makes likely, with slope `placement.slope`, at which an item of that difficulty is answered right `placement.pass-share` of the time; it starts from the last placement's, widened by `placement.drift` for every `placement.cadence` since, or for a first from A1 give or take `placement.first-spread`. Its bracket is the highest at or below it, and it is settled when the model's uncertainty is under `placement.settled-sd`.",
+      "related": [
+        "learning#LRN-21"
+      ]
+    },
+    {
+      "id": "PLC-7",
+      "text": "The interview asks a settled competence `placement.confirm-items` items at its bracket; any other it asks a level up until fewer than `placement.pass-share` are right, then a level down to confirm. Never more than `placement.max-items` items in all."
+    },
+    {
+      "id": "PLC-8",
+      "text": "Vocabulary range is asked as a checklist of common words of the levels in question with made-up words among them, as X_Lex does; an answer of yes to a made-up word discounts the yeses.",
+      "related": [
+        "learning#LRN-20"
+      ]
+    },
+    {
+      "id": "PLC-9",
+      "text": "Vocabulary control and grammatical accuracy are asked with items made for the level and the grammar being asked, each with its answer, and scored by rule; spelling as words heard and typed; telling sounds apart as the built-in sound pairs."
+    },
+    {
+      "id": "PLC-10",
+      "text": "The interview ends with a short piece of writing on a task at the learner's level, rated against the CEFR's descriptors for sociolinguistic appropriateness, coherence and cohesion, and propositional precision; writing lessons passed or failed since the last placement count toward the same."
+    },
+    {
+      "id": "PLC-11",
+      "text": "A placement's report gives each competence's bracket, how it moved since the last, the answers it rests on from practice and from the interview, and what to work on next."
+    },
+    {
+      "id": "PLC-12",
+      "text": "Reports are never changed after they are written. The Progress tab shows the latest and the brackets of every report over time."
+    },
+    {
+      "id": "PLC-13",
+      "text": "A bracket follows the evidence both ways: it goes down when the answers do, and nothing holds it up to spare the learner."
+    },
+    {
+      "id": "PLC-14",
+      "text": "The tutor can read the latest report, and fits a new course to it when no level is asked for.",
+      "related": [
+        "courses#CRS-13"
+      ]
+    },
+    {
+      "id": "PLC-15",
+      "text": "A placement is due `placement.cadence` after the last, and the Exercises tab offers it then; the learner can take one at any time."
+    },
+    {
+      "id": "PLC-16",
+      "text": "A placement pays `xp.placement`, at most once in any `placement.cadence`."
+    },
+    {
+      "id": "PLC-17",
+      "text": "A bracket reached for the first time in a competence is a milestone, celebrated once and kept whatever later reports say."
+    },
+    {
+      "id": "PLC-18",
+      "text": "With a chat model set and no placement yet, the Exercises tab offers the first: it asks what the learner wants the language for, kept as a memory, and lets a complete beginner skip the interview; it ends with a button that has the tutor make the first course from the goal and the report.",
+      "related": [
+        "tutor/memory"
+      ]
+    }
+  ],
+  "values": [
+    {
+      "id": "placement.competences",
+      "type": "list",
+      "value": [
+        "vocabulary range",
+        "vocabulary control",
+        "grammatical accuracy",
+        "orthographic control",
+        "phonological control",
+        "sociolinguistic appropriateness",
+        "coherence and cohesion",
+        "propositional precision"
+      ],
+      "description": "The CEFR's communicative language competences placed, by the Companion Volume's names (2020). Phonological control is placed from telling sounds apart only."
+    },
+    {
+      "id": "placement.brackets",
+      "type": "list",
+      "value": [
+        "Pre-A1",
+        "A1",
+        "A2",
+        "A2+",
+        "B1",
+        "B1+",
+        "B2",
+        "B2+",
+        "C1",
+        "C2"
+      ],
+      "description": "The CEFR's levels with its plus levels, lowest first."
+    },
+    {
+      "id": "placement.cadence",
+      "type": "duration",
+      "value": "30d",
+      "description": "How long after a placement the next is due."
+    },
+    {
+      "id": "placement.cold-gap",
+      "type": "duration",
+      "value": "30d",
+      "description": "How long after an item's last answer another counts as cold: long enough that it shows what was kept, not what was just drilled."
+    },
+    {
+      "id": "placement.pass-share",
+      "type": "number",
+      "value": 75,
+      "unit": "%",
+      "description": "The share right at which a learner is at an item's level, in the model and in the interview's steps."
+    },
+    {
+      "id": "placement.settled-sd",
+      "type": "number",
+      "value": 0.35,
+      "unit": "levels",
+      "description": "The uncertainty, in levels, under which a competence is settled by practice alone."
+    },
+    {
+      "id": "placement.slope",
+      "type": "number",
+      "value": 1.7,
+      "unit": "logits per level",
+      "description": "How fast the chance of a right answer falls for each level an item is above the learner: from 75% at their level to about 35% one level up."
+    },
+    {
+      "id": "placement.drift",
+      "type": "number",
+      "value": 0.4,
+      "unit": "levels",
+      "description": "How much less sure the last placement is for every `placement.cadence` since: skills not used fade, fastest at first (Bahrick 1984), so a long gap leans on new evidence."
+    },
+    {
+      "id": "placement.first-spread",
+      "type": "number",
+      "value": 2,
+      "unit": "levels",
+      "description": "How unsure a first placement starts, around A1: wide enough that the interview reaches C1 within its items."
+    },
+    {
+      "id": "placement.confirm-items",
+      "type": "number",
+      "value": 3,
+      "unit": "items",
+      "description": "Items a settled competence is asked, to confirm it."
+    },
+    {
+      "id": "placement.max-items",
+      "type": "number",
+      "value": 80,
+      "unit": "items",
+      "description": "The most items an interview asks, a checklist's words counted each: room for a checklist across two spans of levels and a few items of each other kind, about a quarter of an hour."
+    },
+    {
+      "id": "placement.offset-recognition",
+      "type": "number",
+      "value": -0.5,
+      "unit": "levels",
+      "description": "How much easier recognising an item is than producing it from options (Laufer 1998)."
+    },
+    {
+      "id": "placement.offset-typed",
+      "type": "number",
+      "value": 0.5,
+      "unit": "levels",
+      "description": "How much harder typing an item is than producing it from options."
+    },
+    {
+      "id": "placement.vocab-a2",
+      "type": "number",
+      "value": 1860,
+      "unit": "words",
+      "description": "Rank among the most common lemmas from which a word is A2. Milton & Alexiou (2009) find learners of Greek, which has many endings, at a mean of 1,486 of the 5,000 most common at A1 and 2,237 at A2; the bounds lie halfway between."
+    },
+    {
+      "id": "placement.vocab-b1",
+      "type": "number",
+      "value": 2760,
+      "unit": "words",
+      "description": "Rank from which a word is B1: halfway between the Greek means at A2 (2,237) and B1 (3,288)."
+    },
+    {
+      "id": "placement.vocab-b2",
+      "type": "number",
+      "value": 3620,
+      "unit": "words",
+      "description": "Rank from which a word is B2: halfway between the Greek means at B1 (3,288) and B2 (3,956)."
+    },
+    {
+      "id": "placement.vocab-c1",
+      "type": "number",
+      "value": 4300,
+      "unit": "words",
+      "description": "Rank from which a word is C1. No Greek figure above B2: the English step from B2 to C1 (Milton & Alexiou 2009), added to the B2 bound."
+    },
+    {
+      "id": "placement.vocab-c2",
+      "type": "number",
+      "value": 4800,
+      "unit": "words",
+      "description": "Rank from which a word is C2, as the C1 bound; the list stops at 5,000, so words beyond it are not weighed."
+    },
+    {
+      "id": "xp.placement",
+      "type": "number",
+      "value": 300,
+      "unit": "XP",
+      "description": "What a placement pays, at most once in `placement.cadence`."
+    }
+  ]
+}

@@ -53,6 +53,7 @@ pub const KINDS: &[(&str, &str)] = &[
     ("tp", "topic"),
     ("brg", "radio bridge"),
     ("lis", "listen"),
+    ("plc", "placement"),
 ];
 
 /// What an id names, by its prefix ("a lesson"), if it is a known kind.
@@ -323,6 +324,8 @@ typed_id!(/// A spoken bridge between two items of the radio's programme (radio.
 typed_id!(/// One listen to a take or a radio bridge (listening.rs): written by
     /// the device that played it.
     ListenId, ListenIdSql, "lis");
+typed_id!(/// A placement's report (placement.rs): written once, never changed.
+    PlacementId, PlacementIdSql, "plc");
 
 #[cfg(test)]
 mod tests {

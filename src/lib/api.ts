@@ -10,6 +10,7 @@ import type {
   CheckinId,
   ConversationId,
   CourseId,
+  PlacementAnswer,
   DeviceId,
   EntryId,
   FileId,
@@ -91,6 +92,13 @@ import {
   CostSummarySchema,
   CourseClosedSchema,
   CourseGapsSchema,
+  PlacementSchema,
+  PlacementStatusSchema,
+  PlacementProvisionalSchema,
+  PlacementChecklistWordSchema,
+  PlacementDictationWordSchema,
+  PlacementSoundItemSchema,
+  PlacementChoiceItemSchema,
   CourseProgressSchema,
   DiagnosticEntrySchema,
   FactCheckSchema,
@@ -499,6 +507,29 @@ export const api = {
   /** What the course's items lack: grammar tags, annotation, topics. */
   courseGaps: (courseId: CourseId) =>
     call(CourseGapsSchema, "course_gaps", { courseId }),
+  /** Whether a placement is due, and the latest report. */
+  placementStatus: () => call(PlacementStatusSchema, "placement_status"),
+  /** Every placement's report, newest first. */
+  placementReports: () => call(z.array(PlacementSchema), "placement_reports"),
+  /** Where each competence stands from practice, before the interview. */
+  placementBegin: () => call(z.array(PlacementProvisionalSchema), "placement_begin"),
+  placementChecklist: (center: number, settled: boolean) =>
+    call(z.array(PlacementChecklistWordSchema), "placement_checklist", { center, settled }),
+  placementDictation: (level: number, n: number) =>
+    call(z.array(PlacementDictationWordSchema), "placement_dictation", { level, n }),
+  placementSounds: (n: number) => call(z.array(PlacementSoundItemSchema), "placement_sounds", { n }),
+  /** Questions of a level for vocabulary control or grammatical accuracy, made by the chat model. */
+  placementItems: (competence: string, level: string, n: number) =>
+    call(z.array(PlacementChoiceItemSchema), "placement_items", { competence, level, n }),
+  placementWritingTask: (level: string) => call(z.string(), "placement_writing_task", { level }),
+  /** Rates the writing and writes the report. */
+  placementFinish: (finish: {
+    kind: "first" | "due" | "asked";
+    beginner: boolean;
+    answers: PlacementAnswer[];
+    writing: { task: string; text: string } | null;
+    goal: string;
+  }) => call(PlacementSchema, "placement_finish", { finish }),
   courseRename: (
     courseId: CourseId,
     title: string,

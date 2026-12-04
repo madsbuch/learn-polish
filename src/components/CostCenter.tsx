@@ -34,6 +34,7 @@ const FEATURES: Record<string, string> = {
   speech: "Speech",
   "key test": "Key test",
   radio: "Radio",
+  placement: "Placement",
 };
 
 /** The windows to look over; "24h" is the last 24 hours, hour by hour. */

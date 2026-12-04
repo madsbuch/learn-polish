@@ -45,6 +45,7 @@ const REFERENCES: string[] = [
   "Bjork, R. A. (1994). Memory and metamemory considerations in the training of human beings. In J. Metcalfe & A. Shimamura (Eds.), Metacognition: Knowing about knowing (pp. 185–205). MIT Press.",
   "Cepeda, N. J., Pashler, H., Vul, E., Wixted, J. T., & Rohrer, D. (2006). Distributed practice in verbal recall tasks: A review and quantitative synthesis. Psychological Bulletin, 132(3), 354–380.",
   "Cepeda, N. J., Vul, E., Rohrer, D., Wixted, J. T., & Pashler, H. (2008). Spacing effects in learning: A temporal ridgeline of optimal retention. Psychological Science, 19(11), 1095–1102.",
+  "Council of Europe. (2020). Common European Framework of Reference for Languages: Learning, teaching, assessment — Companion volume. Council of Europe Publishing.",
   "Dörnyei, Z. (2001). Motivational strategies in the language classroom. Cambridge University Press.",
   "Ebbinghaus, H. (1885). Über das Gedächtnis. Duncker & Humblot.",
   "Hattie, J., & Timperley, H. (2007). The power of feedback. Review of Educational Research, 77(1), 81–112.",
@@ -55,14 +56,18 @@ const REFERENCES: string[] = [
   "Laufer, B. (1998). The development of passive and active vocabulary in a second language: Same or different? Applied Linguistics, 19(2), 255–271.",
   "Li, S. (2010). The effectiveness of corrective feedback in SLA: A meta-analysis. Language Learning, 60(2), 309–365.",
   "Logan, J. S., Lively, S. E., & Pisoni, D. B. (1991). Training Japanese listeners to identify English /r/ and /l/: A first report. Journal of the Acoustical Society of America, 89(2), 874–886.",
+  "Meara, P., & Milton, J. (2003). X_Lex: The Swansea levels test. Express.",
+  "Milton, J., & Alexiou, T. (2009). Vocabulary size and the Common European Framework of Reference for Languages. In B. Richards, M. H. Daller, D. D. Malvern, P. Meara, J. Milton, & J. Treffers-Daller (Eds.), Vocabulary studies in first and second language acquisition (pp. 194–211). Palgrave Macmillan.",
   "Nation, I. S. P. (2013). Learning vocabulary in another language (2nd ed.). Cambridge University Press.",
   "Paivio, A. (1986). Mental representations: A dual coding approach. Oxford University Press.",
   "Pienemann, M. (1998). Language processing and second language development: Processability theory. John Benjamins.",
+  "Rasch, G. (1960). Probabilistic models for some intelligence and attainment tests. Danish Institute for Educational Research.",
   "Roediger, H. L., & Karpicke, J. D. (2006). Test-enhanced learning: Taking memory tests improves long-term retention. Psychological Science, 17(3), 249–255.",
   "Rohrer, D., & Taylor, K. (2007). The shuffling of mathematics problems improves learning. Instructional Science, 35(6), 481–498.",
   "Swain, M. (1985). Communicative competence: Some roles of comprehensible input and comprehensible output in its development. In S. Gass & C. Madden (Eds.), Input in second language acquisition (pp. 235–253). Newbury House.",
   "Sweller, J., & Cooper, G. A. (1985). The use of worked examples as a substitute for problem solving in learning algebra. Cognition and Instruction, 2(1), 59–89.",
   "Thomson, R. I. (2018). High variability [pronunciation] training (HVPT): A proven technique about which every language teacher and learner ought to know. Journal of Second Language Pronunciation, 4(2), 208–231.",
+  "Wainer, H. (Ed.). (2000). Computerized adaptive testing: A primer (2nd ed.). Lawrence Erlbaum.",
   "Wilson, R. C., Shenhav, A., Straccia, M., & Cohen, J. D. (2019). The eighty five percent rule for optimal learning. Nature Communications, 10, 4646.",
 ];
 
@@ -145,6 +150,35 @@ export function Science({ onBack }: { onBack?: () => void }) {
         <Finding title="Your reasons." cite="Dörnyei, 2001">
           {`Learning that serves your own goals keeps you going. Every course is built on what you asked to learn
           ${LANGUAGE} for.`}
+        </Finding>
+      </Part>
+
+      <Part title="Knowing your level">
+        {/* Spec: LRN-21 */}
+        <Finding title="A level is several skills." cite="Council of Europe, 2020">
+          {`The levels A1 to C2 are the Common European Framework's. It describes a learner by competences — vocabulary
+          range and control, grammatical accuracy, spelling, telling sounds apart, fitting language to the situation,
+          coherence and precision — not by one number, and a placement puts you in a bracket for each. Speaking is left
+          out: the app can't judge it well enough.`}
+        </Finding>
+        <Finding title="Words known tell a lot." cite="Milton & Alexiou, 2009">
+          {`How many of a language's 5,000 most common words you know rises level by level. Learners of Greek, a
+          language with many endings like ${LANGUAGE}, knew about 1,500 of them at A1, 2,200 at A2, 3,300 at B1 and
+          4,000 at B2. The app ranks ${LANGUAGE}'s words by how common they are and takes a word's level from its rank.`}
+        </Finding>
+        <Finding title="Checking what you say you know." cite="Meara & Milton, 2003">
+          A yes-or-no list of words is a quick, sound test of vocabulary if made-up words are mixed in: saying yes to
+          one shows guessing, and the yeses count for less. The placement&apos;s word list works that way.
+        </Finding>
+        <Finding title="Weigh each answer by how hard it was." cite="Rasch, 1960; Wainer, 2000">
+          {`A right answer to a hard item says more than one to an easy item. The app works out each skill under a
+          Rasch model, where at your level you get an item of that level right three times in four, and the interview
+          asks most where your practice leaves it least sure, a level up while you pass and down when you don't.`}
+        </Finding>
+        <Finding title="Only what you kept counts." cite="Bahrick, 1984; Ebbinghaus, 1885">
+          {`An answer just after practising shows what you drilled, not what you kept. Only answers given cold — the
+          first time, or a month or more after the last — count, and the last placement counts for less the longer
+          ago it was, so a skill not used for a long time can go down. Brackets follow the evidence both ways.`}
         </Finding>
       </Part>
 

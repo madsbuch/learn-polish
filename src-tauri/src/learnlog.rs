@@ -95,6 +95,7 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("link", "a lesson opened from a link elsewhere (a title chip)"),
     ("search", "something found with Search"),
     ("insights", "the Progress pages"),
+    ("placement", "a placement's interview"),
 ];
 
 /// Where practice happens, as the screens say it: how it was reached and

@@ -1038,6 +1038,7 @@ body:has(.conversation-control) .line {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     grid-template-areas:
       "stats stats"
+      "level level"
       "met met"
       "achievements achievements"
       "xp xp"
@@ -1050,6 +1051,9 @@ body:has(.conversation-control) .line {
   }
   .progress-board__met {
     grid-area: met;
+  }
+  .progress-board__level {
+    grid-area: level;
   }
   .progress-board__achievements {
     grid-area: achievements;
@@ -1072,9 +1076,10 @@ body:has(.conversation-control) .line {
 @media (min-width: 1000px) {
   .progress-board {
     grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
-    grid-template-rows: auto auto auto auto 1fr;
+    grid-template-rows: auto auto auto auto auto 1fr;
     grid-template-areas:
       "stats stats"
+      "level level"
       "met met"
       "achievements achievements"
       "xp heat"
@@ -3787,4 +3792,36 @@ button.measure-row {
   .topic-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+/* A placement's brackets: a competence, its bracket and how it moved. */
+.placement-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-1) var(--space-3);
+  align-items: center;
+}
+.placement-scale {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: var(--space-1);
+  grid-column: 1 / -1;
+}
+.placement-scale > i {
+  height: var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--surface-sunken);
+}
+.placement-scale > i[data-on] {
+  background: var(--brand-ink);
+}
+.placement-scale > i[data-was] {
+  box-shadow: inset 0 0 0 2px var(--text-faint);
+}
+/* The checklist: words to say yes or no to, two answers a row. */
+.placement-check {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2) var(--space-3);
+  align-items: center;
 }

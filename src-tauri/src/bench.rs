@@ -332,6 +332,7 @@ fn tutor_looks(name: &str, arguments: &str) -> Option<Value> {
                 .collect();
             json!({ "words": words(&found), "sentences": [] })
         }
+        "get_placement" => json!({ "placement": null }),
         "get_progress" => json!({ "xp": 1240, "streak": 6, "accuracy": 0.86, "words_met": 84, "words_mastered": 31 }),
         "list_lessons" | "get_lesson" => json!({ "lessons": [
             { "id": WRITING_LESSON, "title": "At the restaurant", "type": "writing", "course": "Restaurant" },

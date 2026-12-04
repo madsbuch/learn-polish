@@ -20,7 +20,8 @@ import { achievementProgress, unlockedOnShort } from "../lib/achievements";
 import { logEvent } from "../lib/learnLog";
 import { dayLabel, REPORT_ASK } from "../lib/insights";
 import { useMetOverview, type InsightPage } from "./Insights";
-import type { Achievement, DayPoint, DayStat, Stats } from "../lib/schemas";
+import { LevelCard } from "./Placement";
+import type { Achievement, DayPoint, DayStat, PlacementId, Stats } from "../lib/schemas";
 
 /** Weeks in the practice grid. */
 const WEEKS = 18;
@@ -344,8 +345,14 @@ export function Progress({
   onOpenAchievement,
   onOpenInsights,
   onAskTutor,
+  onOpenPlacement,
+  onOpenPlacementReport,
   onBack,
 }: {
+  /** Takes a placement. */
+  onOpenPlacement: () => void;
+  /** A placement's report. */
+  onOpenPlacementReport: (id: PlacementId) => void;
   /** A "What you've met" or Insights page. */
   onOpenInsights: (page: InsightPage) => void;
   /** Starts a tutor conversation with the learner's request (the learning report). */
@@ -389,6 +396,15 @@ export function Progress({
               label="total XP"
             />
           </StatGrid>
+        </div>
+
+        <div className="progress-board__level">
+          <LevelCard
+            today={stats.day}
+            refreshKey={stats.totalXp}
+            onTake={onOpenPlacement}
+            onOpenReport={onOpenPlacementReport}
+          />
         </div>
 
         <div className="progress-board__met">

@@ -343,6 +343,24 @@ CREATE TABLE IF NOT EXISTS listens (
     finished      INTEGER NOT NULL DEFAULT 0
 );
 
+-- Every placement (placement.rs, schema 22): where the learner stood on each
+-- CEFR competence, the evidence and the rating of their writing, as one
+-- report (JSON, versioned by its `v`). Written once, by the device that took
+-- it, never changed; no foreign keys.
+CREATE TABLE IF NOT EXISTS placements (
+    id      TEXT PRIMARY KEY NOT NULL,
+    -- When it was taken (milliseconds since 1970), the learner's day, and
+    -- the device.
+    at      INTEGER NOT NULL,
+    day     INTEGER NOT NULL,
+    device  TEXT    NOT NULL,
+    -- first | due | asked
+    kind    TEXT    NOT NULL,
+    report  TEXT    NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS placements_at ON placements(at);
+
 CREATE INDEX IF NOT EXISTS listens_item ON listens(item_id, started_at);
 CREATE INDEX IF NOT EXISTS listens_song ON listens(song_id, started_at);
 CREATE INDEX IF NOT EXISTS listens_day ON listens(day);

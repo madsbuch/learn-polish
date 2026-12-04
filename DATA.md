@@ -22,7 +22,7 @@ change to the schema follows these.
   learning event, `gr_` a grammar tag (`grammar.rs`: derived from its key, kept
   in the code, not a table), `tp_` a topic (`topics.rs`: derived from its key, kept in the
   code, not a table), `brg_` a radio bridge (`radio.rs`), `lis_` a listen
-  (`listening.rs`). A new table gets a new prefix, added
+  (`listening.rs`), `plc_` a placement's report (`placement.rs`). A new table gets a new prefix, added
   to `ids.rs` and here.
 - **Each kind has its own type**: `LessonId`, `CourseId`, … in Rust; branded
   strings (`LessonIdSchema`) in `src/lib/schemas.ts`. Only a correctly tagged id
@@ -78,6 +78,14 @@ change to the schema follows these.
   nothing conflicts. No foreign keys: it outlives its take. A take's
   `play_count` and `last_played_at` go on as before; plays from before
   schema 21 are only there (no backfill).
+- **Placements** (`placements`, schema 22, ids `plc_`): one row per
+  placement taken — when, the device, its kind (first, due, asked) and its
+  report as JSON versioned by `v`: each competence's bracket, ability and
+  uncertainty, the bracket before, what it rests on, the writing and its
+  rating, the XP and the milestones. Written once, by the device that took
+  it, never changed; no foreign keys. A milestone is worked out from the
+  reports before it at the time and kept in the report. The interview's
+  answers go to `attempts` with source `placement`, and are not practice.
 - **No ids inside stored text** unless they are TypeIDs: JSON in a column
   (a tutor message's actions, a song's origin, the day's list) holds TypeIDs
   only, never positions or integers.

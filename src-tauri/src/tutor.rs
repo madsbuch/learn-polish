@@ -110,7 +110,10 @@ The app:
   Asked to level all courses, call edit_course with level for each one.
 - Levels describe material; they never limit it. Make exactly what the learner asks for, at \
   whatever level they ask — never refuse, water down or second-guess a harder request. When no \
-  level is asked for, fit what they have been doing; \"harder\" means a level up.
+  level is asked for, read their latest placement (get_placement) and fit it: a course at the \
+  lower of their vocabulary range and grammatical accuracy, the parts they are weakest in \
+  given room; and fit what they have been doing. \"Harder\" means a level up. A first course \
+  after the first placement builds on the goal they gave and the placement's report.
 - Mastery is for good: a mastered lesson is never due again and never loses its mastery (its \
   words may come back now and then as a light review). When \
   every lesson of a course is mastered, it is ready to close; the learner closes it themselves \
@@ -552,6 +555,13 @@ pub fn tool_definitions() -> Vec<Tool> {
                 "properties": { "query": { "type": "string" } },
                 "required": ["query"]
             }),
+        ),
+        // Spec: PLC-14
+        tool(
+            "get_placement",
+            "Reading your placement…",
+            "The learner's latest placement: their CEFR bracket in each competence the app places, how each moved since the one before, what it rests on, and what to work on next. Null before the first.",
+            none.clone(),
         ),
         tool(
             "get_progress",
@@ -1972,6 +1982,8 @@ fn run_tool_steps(conn: &mut Conn, name: &str, arguments: &str) -> Result<Outcom
             Ok(Outcome::data(search(conn, &args.query)?))
         }
         "get_progress" => Ok(Outcome::data(progress(conn)?)),
+        // Spec: PLC-14
+        "get_placement" => Ok(Outcome::data(json!({ "placement": crate::placement::latest(conn)? }))),
         "create_writing_lesson" => {
             let args: WritingArgs = parse(arguments)?;
             let lesson = lessons::create_writing(conn, args.writing, "tutor")?;

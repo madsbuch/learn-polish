@@ -167,6 +167,17 @@ export function HowToUse({ onBack }: { onBack?: () => void }) {
         </P>
       </Part>
 
+      <Part title="Your level">
+        <P>
+          A <strong>placement</strong> puts you in a CEFR bracket (Pre-A1 to C2) for each part of the language the app
+          can see: vocabulary, grammar, spelling, telling sounds apart, and writing that fits, holds together and says
+          what you mean. It weighs your practice since the last one and asks a short interview where that leaves it
+          unsure. Your first starts you off, and the tutor makes your first course from it; after that one is due each
+          month, and the tutor fits new courses to it. Brackets follow the evidence, down as well as up. See them under
+          Progress.
+        </P>
+      </Part>
+
       <Part title="Music">
         <P>
           <strong>Songs</strong> plant a sentence in your head; <strong>podcasts</strong> tell you about a subject in

@@ -31,6 +31,7 @@ import {
   LastShownSchema,
   LessonIdSchema,
   parseJson,
+  PlacementIdSchema,
   PlaylistIdSchema,
   QuickGameKindSchema,
   RawPresetSchema,
@@ -41,6 +42,7 @@ import {
   type CourseId,
   type HardKind,
   type LessonId,
+  type PlacementId,
   type PlaylistId,
   type QuickGameKind,
   type RawPreset,
@@ -137,7 +139,11 @@ export type Segment =
   | { kind: "achievement"; code: string }
   | { kind: "insight"; page: InsightPage }
   | { kind: "games" }
-  | { kind: "game"; game: QuickGameKind };
+  | { kind: "game"; game: QuickGameKind }
+  /** Taking a placement (placement.json). */
+  | { kind: "placement" }
+  /** A placement's report, under Progress. */
+  | { kind: "placementReport"; id: PlacementId };
 
 export interface Address {
   tab: Tab;
@@ -199,6 +205,7 @@ function formatSegment(seg: Segment, tab: Tab, prev: Segment | null): string[] {
     case "song":
     case "playlist":
     case "audioCourse":
+    case "placementReport":
       return [seg.id];
     case "drill":
       return [seg.challenge ? "drill;challenge" : "drill"];
@@ -210,6 +217,7 @@ function formatSegment(seg: Segment, tab: Tab, prev: Segment | null): string[] {
     case "search":
     case "progress":
     case "games":
+    case "placement":
       return [seg.kind];
     case "compose":
       return ["new", seg.what];
@@ -376,6 +384,12 @@ function parseSegment(tokens: string[], i: number, tab: Tab, prev: Segment | nul
   if (token === "audio") return prev?.kind === "settings" ? { segment: { kind: "audio" }, used: 1 } : null;
   if (tab === "exercises" && atRoot && (token === "search" || token === "progress" || token === "games"))
     return { segment: { kind: token }, used: 1 };
+  if (token === "placement" && ((tab === "exercises" && atRoot) || prev?.kind === "progress"))
+    return { segment: { kind: "placement" }, used: 1 };
+  if (prev?.kind === "progress") {
+    const report = PlacementIdSchema.safeParse(token);
+    if (report.success) return { segment: { kind: "placementReport", id: report.data }, used: 1 };
+  }
   if (prev?.kind === "games") {
     const game = QuickGameKindSchema.safeParse(token);
     if (game.success) return { segment: { kind: "game", game: game.data }, used: 1 };

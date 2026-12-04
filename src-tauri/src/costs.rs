@@ -39,6 +39,8 @@ pub const KEY_TEST: &str = "key test";
 pub const BENCHMARK: &str = "benchmark";
 /// The radio's mixing agent (radio.rs).
 pub const RADIO: &str = "radio";
+/// A placement's items, writing task and rating (placement.rs).
+pub const PLACEMENT: &str = "placement";
 
 /// Logs one request. A failure to log must never fail the feature, so callers
 /// ignore the result; it is returned for tests.
