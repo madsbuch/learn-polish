@@ -27,9 +27,10 @@ import {
   Inline,
 } from "../design";
 import { api, errorMessage } from "../lib/api";
+import { annotateAsk, tagAsk, topicsAsk } from "../lib/insights";
 import { fileUrl } from "../lib/files";
 import { CHALLENGE_EXPLAINED, dayToDate, mastered, MASTERY_FULL, roughDuration, standing, standingText } from "../lib/lessons";
-import type { CourseClosed, CoursePictureStatus, CourseProgress, FileId, Lesson, LessonId, Sentence, Word } from "../lib/schemas";
+import type { CourseClosed, CourseGaps, CoursePictureStatus, CourseProgress, FileId, Lesson, LessonId, Sentence, Word } from "../lib/schemas";
 import { onEvent } from "../lib/events";
 import { useSyncReload } from "../lib/sync";
 import { CoursePictureChangedSchema, CoursePictureStatusSchema } from "../lib/schemas";
@@ -161,6 +162,22 @@ export function CourseDetail({
       .catch((cause) => setError(errorMessage(cause)));
   }, [courseId, loads]);
 
+  // What the course's items lack, each offered below as a button; loaded
+  // again when the courses reload, so a gap the tutor has filled goes.
+  const [gaps, setGaps] = useState<CourseGaps | null>(null);
+  useEffect(() => {
+    let live = true;
+    api
+      .courseGaps(courseId)
+      .then((found) => {
+        if (live) setGaps(found);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [courseId, loads, progress]);
+
   const filtered = useMemo(() => {
     if (!words) return [];
     const needle = query.trim().toLowerCase();
@@ -218,10 +235,30 @@ export function CourseDetail({
           )}
           {/* Spec: CRS-14, PRIN-4 */}
           {progress.course.level || closedAt !== null || progress.openEnded ? null : (
-            <Button wide variant="primary" icon={<SparkIcon />} onClick={() => onAskTutor(levelAsk(progress.course.id, names.title))}>
+            <Button wide variant="secondary" icon={<SparkIcon />} onClick={() => onAskTutor(levelAsk(progress.course.id, names.title))}>
               Give it a level
             </Button>
           )}
+          {/* Spec: LOG-7, PRIN-4 */}
+          {gaps && closedAt === null ? (
+            <>
+              {gaps.untaggedGrammar > 0 ? (
+                <Button wide variant="secondary" icon={<SparkIcon />} onClick={() => onAskTutor(tagAsk(courseId, names.title))}>
+                  {`Tag its grammar · ${gaps.untaggedGrammar} left`}
+                </Button>
+              ) : null}
+              {gaps.unannotated > 0 ? (
+                <Button wide variant="secondary" icon={<SparkIcon />} onClick={() => onAskTutor(annotateAsk(courseId, names.title))}>
+                  {`Annotate its sentences · ${gaps.unannotated} left`}
+                </Button>
+              ) : null}
+              {gaps.untaggedTopics > 0 ? (
+                <Button wide variant="secondary" icon={<SparkIcon />} onClick={() => onAskTutor(topicsAsk(courseId, names.title))}>
+                  {`Tag its topics · ${gaps.untaggedTopics} left`}
+                </Button>
+              ) : null}
+            </>
+          ) : null}
           <Inline gap={2} wrap>
             {progress.course.level ? (
               <Badge tone="brand" label={`${progress.course.level}: what it means`} onClick={() => setLevelInfo(true)}>

@@ -90,6 +90,7 @@ import {
   ConversationSchema,
   CostSummarySchema,
   CourseClosedSchema,
+  CourseGapsSchema,
   CourseProgressSchema,
   DiagnosticEntrySchema,
   FactCheckSchema,
@@ -495,6 +496,9 @@ export const api = {
   /** Closes a mastered course: a trophy, out of play, for good. */
   courseClose: (courseId: CourseId) =>
     call(CourseClosedSchema, "course_close", { courseId }),
+  /** What the course's items lack: grammar tags, annotation, topics. */
+  courseGaps: (courseId: CourseId) =>
+    call(CourseGapsSchema, "course_gaps", { courseId }),
   courseRename: (
     courseId: CourseId,
     title: string,

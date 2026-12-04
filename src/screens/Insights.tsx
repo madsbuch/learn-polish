@@ -31,12 +31,10 @@ import { KIND_ICON, useOpener } from "../lib/ids";
 import { toast } from "../lib/toast";
 import {
   ALL_TIME,
-  ANNOTATE_ASK,
   CONTEXT_GROUPS,
   EXERCISES,
   MISTAKE_CLASSES,
   SOURCES,
-  TOPICS_ASK,
   dayLabel,
   filterFor,
   pct,
@@ -45,7 +43,6 @@ import {
   setInsightFilter,
   STRENGTHS,
   strengthOf,
-  TAG_ASK,
   useInsightFilter,
   whenLabel,
   WORD_STATUS,
@@ -848,14 +845,9 @@ function StructuresPage({ nav }: { nav: Nav }) {
                   {data.untagged === 1
                     ? "1 word or sentence has"
                     : `${data.untagged} words and sentences have`}{" "}
-                  no grammar tags yet, so it isn't counted here.
+                  no grammar tags yet, so it isn't counted here. A course's
+                  page offers to tag its own.
                 </Text>
-                <Button
-                  variant="primary"
-                  onClick={() => nav.onAskTutor(TAG_ASK)}
-                >
-                  ✨ Tag the grammar in your courses
-                </Button>
               </Stack>
             </Card>
           ) : null}
@@ -867,14 +859,8 @@ function StructuresPage({ nav }: { nav: Nav }) {
                     ? "1 sentence isn't"
                     : `${data.unannotated} sentences aren't`}{" "}
                   annotated word by word yet, so their words' cases and forms
-                  aren't counted.
+                  aren't counted. A course's page offers to annotate its own.
                 </Text>
-                <Button
-                  variant={data.untagged > 0 ? "secondary" : "primary"}
-                  onClick={() => nav.onAskTutor(ANNOTATE_ASK)}
-                >
-                  ✨ Annotate your sentences word by word
-                </Button>
               </Stack>
             </Card>
           ) : null}
@@ -2149,14 +2135,8 @@ function TopicsPage({ nav }: { nav: Nav }) {
                     ? "1 lesson, word or sentence has"
                     : `${data.untagged} lessons, words and sentences have`}{" "}
                   no topic yet, so {data.untagged === 1 ? "it isn't" : "they aren't"}{" "}
-                  counted here.
+                  counted here. A course's page offers to tag its own.
                 </Text>
-                <Button
-                  variant="primary"
-                  onClick={() => nav.onAskTutor(TOPICS_ASK)}
-                >
-                  ✨ Tag the topics in your courses
-                </Button>
               </Stack>
             </Card>
           ) : null}

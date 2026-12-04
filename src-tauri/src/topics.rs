@@ -321,23 +321,30 @@ struct Count {
     n: i64,
 }
 
-/// Words, sentences and lessons in open courses with no topic yet: what the
-/// Topics page's button offers to do.
+/// Words, sentences and lessons in open courses with no topic yet.
 pub fn untagged_count(conn: &mut Conn) -> Result<i64> {
+    untagged_count_in(conn, None)
+}
+
+/// Words, sentences and lessons with no topic yet: in open courses, or in
+/// one course — what its page's "Tag its topics" button offers to do.
+pub fn untagged_count_in(conn: &mut Conn, course_id: Option<CourseId>) -> Result<i64> {
+    let course = course_id.map(|c| c.to_string()).unwrap_or_default();
     Ok(diesel::sql_query(
         "SELECT (SELECT count(DISTINCT w.id) FROM words w
                    JOIN course_lessons cl ON cl.lesson_id = w.lesson_id
                    JOIN courses c ON c.id = cl.course_id AND c.closed_at IS NULL
-                  WHERE NOT EXISTS (SELECT 1 FROM word_topics g WHERE g.word_id = w.id))
+                  WHERE NOT EXISTS (SELECT 1 FROM word_topics g WHERE g.word_id = w.id) AND (?1 = '' OR c.id = ?1))
               + (SELECT count(DISTINCT s.id) FROM sentences s
                    JOIN course_lessons cl ON cl.lesson_id = s.lesson_id
                    JOIN courses c ON c.id = cl.course_id AND c.closed_at IS NULL
-                  WHERE NOT EXISTS (SELECT 1 FROM sentence_topics g WHERE g.sentence_id = s.id))
+                  WHERE NOT EXISTS (SELECT 1 FROM sentence_topics g WHERE g.sentence_id = s.id) AND (?1 = '' OR c.id = ?1))
               + (SELECT count(DISTINCT l.id) FROM lessons l
                    JOIN course_lessons cl ON cl.lesson_id = l.id
                    JOIN courses c ON c.id = cl.course_id AND c.closed_at IS NULL
-                  WHERE NOT EXISTS (SELECT 1 FROM lesson_topics g WHERE g.lesson_id = l.id)) AS n",
+                  WHERE NOT EXISTS (SELECT 1 FROM lesson_topics g WHERE g.lesson_id = l.id) AND (?1 = '' OR c.id = ?1)) AS n",
     )
+    .bind::<diesel::sql_types::Text, _>(course)
     .get_result::<Count>(conn)?
     .n)
 }

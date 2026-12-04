@@ -320,6 +320,7 @@ pub fn run() {
             tutor::tutor_stop,
             courses::commands::course_delete,
             courses::commands::course_close,
+            courses::commands::course_gaps,
             courses::commands::course_rename,
             commands::export_database,
             costs::commands::costs_summary,
@@ -4374,6 +4375,7 @@ INSERT INTO files (id, kind, name, mime, size, sha256, bytes, created_at) VALUES
         assert!(almost.almost);
         write("AnswerResult.almost", &almost);
         write("CourseProgress.list", &stats::course_progress(&mut conn).unwrap());
+        write("CourseGaps", &courses::gaps(&mut conn, basics).unwrap());
         write("CoursePictureStatus", &pictures::PictureStatus { course_id: basics, drawing: false, error: Some("No API key".into()) });
         let collected = stats::collect(&mut conn).unwrap();
         write("Stats", &collected);
@@ -5226,6 +5228,16 @@ INSERT INTO files (id, kind, name, mime, size, sha256, bytes, created_at) VALUES
         let tagged = tutor::run_tool_for_test(&mut conn, "tag_grammar", serde_json::json!({ "items": [{ "id": id, "grammar": ["gender"] }] }));
         assert_eq!(tagged["still_untagged"], before - 1, "{tagged}");
         assert!(tagged["_action"]["label"].as_str().unwrap().starts_with("Tagged the grammar"));
+        // Spec: LOG-7, PRIN-4
+        // Each course counts only its own untagged items: its page's button
+        // asks about that course alone, and together they make the whole.
+        let per_course: i64 = stats::course_progress(&mut conn)
+            .unwrap()
+            .iter()
+            .filter(|p| p.status.closed_at.is_none())
+            .map(|p| crate::courses::gaps(&mut conn, p.course.id).unwrap().untagged_grammar)
+            .sum();
+        assert_eq!(per_course, before - 1);
         let wrong = tutor::run_tool_for_test(&mut conn, "tag_grammar", serde_json::json!({ "items": [{ "id": lesson.to_string(), "grammar": ["gender"] }] }));
         assert!(wrong["error"].is_string(), "a lesson id is not a word or sentence: {wrong}");
         // The course as the tutor reads it carries ids and tags.

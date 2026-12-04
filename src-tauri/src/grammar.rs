@@ -8,7 +8,7 @@
 //! Words and sentences are linked to tags (`word_grammar`,
 //! `sentence_grammar`). The tutor tags what it makes (`grammar` on a word or
 //! sentence in its tools); older items are tagged only when the learner asks
-//! it to ("Tag the grammar in your courses" on the Structures page) — never
+//! it to ("Tag its grammar" on a course's page, one course at a time) — never
 //! filled in behind their back (PRINCIPLES.md #4).
 
 use diesel::prelude::*;
@@ -258,23 +258,31 @@ pub fn tag_items(conn: &mut Conn, items: &[TagItem]) -> Result<(usize, usize)> {
     Ok((words, sentences))
 }
 
-/// How many words and sentences in open courses have no tag yet: what the
-/// Structures page's "Tag the grammar" button offers to do.
+/// How many words and sentences in open courses have no tag yet.
 pub fn untagged_count(conn: &mut Conn) -> Result<i64> {
+    untagged_count_in(conn, None)
+}
+
+/// How many words and sentences have no tag yet: in open courses, or in one
+/// course — what its page's "Tag its grammar" button offers to do.
+pub fn untagged_count_in(conn: &mut Conn, course_id: Option<CourseId>) -> Result<i64> {
+    let course = course_id.map(|c| c.to_string()).unwrap_or_default();
     let words: i64 = diesel::sql_query(
         "SELECT count(DISTINCT w.id) AS n FROM words w
            JOIN course_lessons cl ON cl.lesson_id = w.lesson_id
            JOIN courses c ON c.id = cl.course_id AND c.closed_at IS NULL
-          WHERE NOT EXISTS (SELECT 1 FROM word_grammar g WHERE g.word_id = w.id)",
+          WHERE NOT EXISTS (SELECT 1 FROM word_grammar g WHERE g.word_id = w.id) AND (?1 = '' OR c.id = ?1)",
     )
+    .bind::<diesel::sql_types::Text, _>(&course)
     .get_result::<Count>(conn)?
     .n;
     let sentences: i64 = diesel::sql_query(
         "SELECT count(DISTINCT s.id) AS n FROM sentences s
            JOIN course_lessons cl ON cl.lesson_id = s.lesson_id
            JOIN courses c ON c.id = cl.course_id AND c.closed_at IS NULL
-          WHERE NOT EXISTS (SELECT 1 FROM sentence_grammar g WHERE g.sentence_id = s.id)",
+          WHERE NOT EXISTS (SELECT 1 FROM sentence_grammar g WHERE g.sentence_id = s.id) AND (?1 = '' OR c.id = ?1)",
     )
+    .bind::<diesel::sql_types::Text, _>(&course)
     .get_result::<Count>(conn)?
     .n;
     Ok(words + sentences)
@@ -702,12 +710,19 @@ pub fn annotate(conn: &mut Conn, items: &[AnnotateItem]) -> Result<usize> {
 
 /// Sentences in open courses with no tokens yet.
 pub fn unannotated_count(conn: &mut Conn) -> Result<i64> {
+    unannotated_count_in(conn, None)
+}
+
+/// Sentences with no tokens yet: in open courses, or in one course.
+pub fn unannotated_count_in(conn: &mut Conn, course_id: Option<CourseId>) -> Result<i64> {
+    let course = course_id.map(|c| c.to_string()).unwrap_or_default();
     Ok(diesel::sql_query(
         "SELECT count(DISTINCT s.id) AS n FROM sentences s
            JOIN course_lessons cl ON cl.lesson_id = s.lesson_id
            JOIN courses c ON c.id = cl.course_id AND c.closed_at IS NULL
-          WHERE NOT EXISTS (SELECT 1 FROM sentence_tokens t WHERE t.sentence_id = s.id)",
+          WHERE NOT EXISTS (SELECT 1 FROM sentence_tokens t WHERE t.sentence_id = s.id) AND (?1 = '' OR c.id = ?1)",
     )
+    .bind::<diesel::sql_types::Text, _>(course)
     .get_result::<Count>(conn)?
     .n)
 }

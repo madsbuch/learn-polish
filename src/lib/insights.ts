@@ -121,17 +121,21 @@ export function posGroup(pos: string): string {
 export const REPORT_ASK =
   "Could you look at my answer history and give me a learning report: what I find hard (words, grammar, sounds, kinds of mistakes, with examples of what I actually got wrong), what is improving or slipping, and what I'm strong at?";
 
-/** What the Structures page's button asks the tutor (PRINCIPLES #4: a button, no backfill). */
-export const TAG_ASK =
-  "Tag the grammar in my courses: list the words and sentences without grammar tags (list_untagged) and give each its tags with tag_grammar, a course at a time, until none are left. Change nothing else.";
+/**
+ * What a course page's buttons ask the tutor about that course alone
+ * (PRINCIPLES #4: a button where the gap is, no backfill, no sweep).
+ */
+export function tagAsk(courseId: string, title: string): string {
+  return `Tag the grammar in the course "${title}" (${courseId}): list its words and sentences without grammar tags (list_untagged with course_id) and give each its tags with tag_grammar, until none are left. Change nothing else.`;
+}
 
-/** What the Structures page's second button asks (PRINCIPLES #4: a button, no backfill). */
-export const ANNOTATE_ASK =
-  "Annotate the sentences in my courses word by word: list the sentences without tokens (list_untagged with missing: tokens) and annotate each with annotate_sentences — dictionary form, part of speech, case, number, gender, person, tense, aspect, mood and the reason for each form — a course at a time, until none are left. Change nothing else.";
+export function annotateAsk(courseId: string, title: string): string {
+  return `Annotate the sentences in the course "${title}" (${courseId}) word by word: list its sentences without tokens (list_untagged with course_id and missing: tokens) and annotate each with annotate_sentences — dictionary form, part of speech, case, number, gender, person, tense, aspect, mood and the reason for each form — until none are left. Change nothing else.`;
+}
 
-/** What the Topics page's button asks. */
-export const TOPICS_ASK =
-  "Tag the topics in my courses: list the lessons, words and sentences without topics (list_untagged with missing: topics) and give each its topics with tag_topics, a course at a time, until none are left. Change nothing else.";
+export function topicsAsk(courseId: string, title: string): string {
+  return `Tag the topics in the course "${title}" (${courseId}): list its lessons, words and sentences without topics (list_untagged with course_id and missing: topics) and give each its topics with tag_topics, until none are left. Change nothing else.`;
+}
 
 /** Every kind of mistake (mistakes.rs CLASSES), for the raw log's filter. */
 export const MISTAKE_CLASSES: { value: string; label: string }[] = [

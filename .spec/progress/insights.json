@@ -62,7 +62,15 @@
     },
     {
       "id": "LOG-7",
-      "text": "Words and sentences can be tagged with grammar structures and topics from lists built into the app; the tutor tags what it makes, and older content is tagged only when the learner asks."
+      "text": "Words and sentences can be tagged with grammar structures and topics from lists built into the app; the tutor tags what it makes, and older content is tagged, or its sentences annotated word by word, only when the learner asks: a course's page offers a button for each gap in it, which asks the tutor about that course alone.",
+      "version": 2,
+      "history": [
+        {
+          "version": 1,
+          "text": "Words and sentences can be tagged with grammar structures and topics from lists built into the app; the tutor tags what it makes, and older content is tagged only when the learner asks.",
+          "reason": "Buttons that tagged every course at once were migration leftovers; following PRIN-4@2, a gap is offered where the course is, one course at a time."
+        }
+      ]
     },
     {
       "id": "LOG-8",

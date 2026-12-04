@@ -888,6 +888,29 @@ fn summary(conn: &mut Conn, course_id: CourseId, skipped: i64) -> Result<CourseS
     })
 }
 
+/// What a course's items lack that a later feature needs: words and
+/// sentences without grammar tags, sentences not annotated word by word, and
+/// lessons, words and sentences without topics. Its page offers a button for
+/// each, which asks the tutor about this course alone (PRINCIPLES.md #4).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CourseGaps {
+    pub course_id: CourseId,
+    pub untagged_grammar: i64,
+    pub unannotated: i64,
+    pub untagged_topics: i64,
+}
+
+// Spec: LOG-7, PRIN-4
+pub fn gaps(conn: &mut Conn, course_id: CourseId) -> Result<CourseGaps> {
+    Ok(CourseGaps {
+        course_id,
+        untagged_grammar: crate::grammar::untagged_count_in(conn, Some(course_id))?,
+        unannotated: crate::grammar::unannotated_count_in(conn, Some(course_id))?,
+        untagged_topics: crate::topics::untagged_count_in(conn, Some(course_id))?,
+    })
+}
+
 // ---------------------------------------------------------------------------
 // Commands
 // ---------------------------------------------------------------------------
@@ -922,6 +945,12 @@ pub mod commands {
     #[tauri::command]
     pub async fn course_close(db: State<'_, Db>, course_id: CourseId) -> Result<super::CourseClosed> {
         super::close(&mut db.lock(), course_id)
+    }
+
+    /// What the course's items lack, for its page's buttons.
+    #[tauri::command]
+    pub async fn course_gaps(db: State<'_, Db>, course_id: CourseId) -> Result<super::CourseGaps> {
+        super::gaps(&mut db.lock(), course_id)
     }
 
 }

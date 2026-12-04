@@ -853,6 +853,15 @@ export const CourseClosedSchema = z.object({
 export type CourseClosed = z.infer<typeof CourseClosedSchema>;
 
 /** Whether a course's picture is being drawn, or why it could not be (pictures.rs). */
+/** What a course's items lack, each offered as a button on its page. */
+export const CourseGapsSchema = z.object({
+  courseId: CourseIdSchema,
+  untaggedGrammar: z.number(),
+  unannotated: z.number(),
+  untaggedTopics: z.number(),
+});
+export type CourseGaps = z.infer<typeof CourseGapsSchema>;
+
 export const CoursePictureStatusSchema = z.object({
   courseId: CourseIdSchema,
   drawing: z.boolean(),
