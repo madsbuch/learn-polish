@@ -58,6 +58,7 @@ export type Tab = (typeof TABS)[number];
 /** The Settings pages, each with the word its address uses. */
 export const SettingsPageSchema = z.enum([
   "howTo",
+  "science",
   "practice",
   "memories",
   "ai",
@@ -70,6 +71,7 @@ export const SettingsPageSchema = z.enum([
 export type SettingsPage = z.infer<typeof SettingsPageSchema>;
 const SETTINGS_WORD: Record<SettingsPage, string> = {
   howTo: "how-to",
+  science: "science",
   practice: "practice",
   memories: "memories",
   ai: "ai",

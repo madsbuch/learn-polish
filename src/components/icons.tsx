@@ -353,6 +353,17 @@ export function StudyIcon() {
   );
 }
 
+/** The science behind the app: a flask. */
+export function ScienceIcon() {
+  return (
+    <Glyph>
+      <path d="M9 3h6" />
+      <path d="M10 3v6L4.5 18.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3" />
+      <path d="M7 15h10" />
+    </Glyph>
+  );
+}
+
 /** A writing lesson: a conversation written in Polish. */
 export function WriteIcon() {
   return (

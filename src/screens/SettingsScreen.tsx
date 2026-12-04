@@ -6,6 +6,7 @@ import {
   DevicesIcon,
   MemoryIcon,
   NavIcon,
+  ScienceIcon,
   SpeakerIcon,
   StudyIcon,
   ThemeIcon,
@@ -16,6 +17,7 @@ import { useThemePreference } from "../lib/theme";
 import type { Settings } from "../lib/schemas";
 import { Devices } from "./Devices";
 import { HowToUse } from "./HowToUse";
+import { Science } from "./Science";
 import { Memories } from "./Memories";
 import { modelName, sunoLabel, type SettingsPage, type SettingsPageProps } from "./settings/actions";
 import { go, goUp, open } from "../lib/navigation";
@@ -93,6 +95,8 @@ export function SettingsPageView({
   switch (page) {
     case "howTo":
       return <HowToUse onBack={props.onBack} />;
+    case "science":
+      return <Science onBack={props.onBack} />;
     case "practice":
       return <PracticeSettings {...props} />;
     case "memories":
@@ -168,6 +172,7 @@ function SettingsMenu({
       <Section title="Getting started">
         <List>
           {row("howTo", <StudyIcon />, "How to use", "How the app works, and why")}
+          {row("science", <ScienceIcon />, "The science", "What research says, with the papers")}
         </List>
       </Section>
 

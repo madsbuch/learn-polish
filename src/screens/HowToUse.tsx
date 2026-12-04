@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 
 import { LessonIcon } from "../components/LessonRow";
-import { Avatar, Badge, Card, List, ListItem, Screen, Section, Stack, Text } from "../design";
+import { Avatar, Badge, Button, Card, List, ListItem, Screen, Section, Stack, Text } from "../design";
+import { open } from "../lib/navigation";
 import { allLessonTypes } from "../lib/lessonTypes";
 
 /** The language taught, and the app's name, as the guide says them. */
@@ -180,6 +181,16 @@ export function HowToUse({ onBack }: { onBack?: () => void }) {
           In the player&apos;s lyrics, tap a {LANGUAGE} word to see what it means. Turn on <em>Sing along</em> and some
           words go blank just before their line: pick the right one (or type it) before the line ends, and see your
           score when the song is done.
+        </P>
+      </Part>
+
+      <Part title="The science behind it">
+        <P>
+          Why lessons come back when they do, why cards get harder, why a miss costs nothing: each is a finding from
+          research on memory and language learning.{" "}
+          <Button variant="plain" size="sm" onClick={() => open({ kind: "settings", page: "science" })}>
+            Read the science, with the papers
+          </Button>
         </P>
       </Part>
 

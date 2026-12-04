@@ -18,7 +18,8 @@
         "#LRN-8",
         "#LRN-12",
         "#LRN-13",
-        "#LRN-17"
+        "#LRN-17",
+        "#LRN-19"
       ]
     },
     {
@@ -213,6 +214,10 @@
         "#CONV-9",
         "#WRT-2"
       ]
+    },
+    {
+      "id": "LRN-19",
+      "text": "A page beside How to use, The science, says in plain words what each finding the app rests on is and what the app does about it, and cites the papers it comes from."
     }
   ],
   "related": [
