@@ -441,8 +441,11 @@ export function PlacementScreen({
       const part = parts[partIndex];
       const p = where(part);
       const settled = p?.settled ?? false;
-      // The checklist spans three levels a time: it starts a level in, and steps three up.
-      const start = part === "checklist" ? Math.min(5, Math.max(2, startLevel(p?.theta ?? 1))) : startLevel(p?.theta ?? 1);
+      // A settled part is confirmed where it is; any other starts a level
+      // below. The checklist spans three levels a time, centred a level in.
+      const from = startLevel(p?.theta ?? 1);
+      const start =
+        part === "checklist" ? Math.min(5, Math.max(2, settled ? from : from - 1)) : settled ? from : Math.max(1, from - 1);
       let level: number | null;
       if (part === "checklist") {
         const last = steps[steps.length - 1];
@@ -492,14 +495,13 @@ export function PlacementScreen({
   async function startWriting() {
     setStage("writing");
     setLoading(true);
-    const passed = [highestPassed(histories.current["vocabulary-control"] ?? []), highestPassed(histories.current["grammatical-accuracy"] ?? [])]
-      .filter((v): v is number => v !== null);
-    const written = (provisional ?? []).filter((p) =>
-      ["sociolinguistic-appropriateness", "coherence-cohesion", "propositional-precision"].includes(p.key),
-    );
-    const level = passed.length
-      ? Math.max(...passed)
-      : startLevel(written.reduce((sum, p) => sum + p.theta, 0) / Math.max(1, written.length));
+    // The task is set at the lower of what vocabulary and grammar reached:
+    // a task far above the learner shows nothing (A1 when neither passed).
+    const asked = (["vocabulary-control", "grammatical-accuracy"] as const).flatMap((part) => {
+      const steps = histories.current[part] ?? [];
+      return steps.length ? [highestPassed(steps) ?? 1] : [];
+    });
+    const level = asked.length ? Math.min(...asked) : 1;
     try {
       setTask(await api.placementWritingTask(levelName(level)));
     } catch (cause) {
@@ -669,12 +671,8 @@ export function PlacementScreen({
           ) : current ? (
             <div key={`${batch.part}:${batch.level}:${index}`} className="exercise-in">
               <Stack gap={4}>
-                <Inline justify="between">
-                  <Text variant="eyebrow">{PART_TITLE[batch.part]}</Text>
-                  <Text variant="caption" tone="faint">
-                    {batch.part === "checklist" ? "" : levelName(batch.level)}
-                  </Text>
-                </Inline>
+                {/* No level while it runs: the report says where you stand. */}
+                <Text variant="eyebrow">{PART_TITLE[batch.part]}</Text>
                 {current.kind === "checklist" ? (
                   <ChecklistAsk question={current} onAnswer={answer} />
                 ) : current.kind === "dictation" ? (

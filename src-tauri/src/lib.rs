@@ -4310,6 +4310,51 @@ INSERT INTO files (id, kind, name, mime, size, sha256, bytes, created_at) VALUES
         session::build_lesson(&mut conn, drill.id).unwrap();
     }
 
+    /// Only an answer given a month or more after the item's last is cold:
+    /// a first answer follows the lesson that taught it.
+    // Spec: PLC-3
+    #[test]
+    fn only_answers_after_a_gap_are_placement_evidence() {
+        let mut conn = scratch_db("cold");
+        let basics = db::require_course_id(&mut conn, 1).unwrap();
+        let word = commands::browse_words_in(&mut conn, Some(basics), String::new(), 1).unwrap().remove(0);
+        let context = crate::learnlog::resolve(&mut conn, None, None, "course").unwrap();
+        let answer = |conn: &mut Conn| {
+            crate::learnlog::write_attempt(
+                conn,
+                &crate::learnlog::NewAttempt {
+                    item_kind: "word",
+                    item_id: &word.id.to_string(),
+                    lesson_id: None,
+                    exercise: "recognise",
+                    run: "r",
+                    correct: true,
+                    given: "",
+                    expected: "",
+                    mistake: &crate::mistakes::Mistake::default(),
+                    signals: &crate::learnlog::Signals::default(),
+                    options: &[],
+                    grammar: vec![],
+                    note: String::new(),
+                    context: &context,
+                    prompt: "",
+                    card: None,
+                    pl: "",
+                    checkin_id: None,
+                    verdict: None,
+                },
+            )
+            .unwrap();
+        };
+        let month = placement::COLD_GAP_DAYS * 86_400_000;
+        answer(&mut conn);
+        assert!(placement::practice_answers(&mut conn, 0).unwrap().is_empty(), "a first answer is not cold");
+        conn.batch_execute(&format!("UPDATE attempts SET at = at - {}", month + 1000)).unwrap();
+        answer(&mut conn);
+        answer(&mut conn);
+        assert_eq!(placement::practice_answers(&mut conn, 0).unwrap().len(), 1, "the first after the gap, not the one after it");
+    }
+
     /// A placement's report: kept as written, paid once a cadence, its
     /// milestones only the first time, and free to go down.
     // Spec: PLC-12, PLC-13, PLC-16, PLC-17

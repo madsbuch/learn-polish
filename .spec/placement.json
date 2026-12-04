@@ -52,7 +52,8 @@
       "requirements": [
         "#PLC-3",
         "#PLC-6",
-        "#PLC-7"
+        "#PLC-7",
+        "#PLC-19"
       ]
     }
   ],
@@ -70,7 +71,16 @@
     },
     {
       "id": "PLC-3",
-      "text": "Its evidence is the answers given since the last placement and the interview's. Of practice only cold answers count: a word's or sentence's first answer ever, or one given `placement.cold-gap` or more after its last. Spoken answers and the interview's own are not practice."
+      "text": "Its evidence is the answers given since the last placement and the interview's. Of practice only cold answers count: one given `placement.cold-gap` or more after the item's last answer. An item's first answer is not cold: it comes right after the lesson that taught it. Spoken answers and the interview's own are not practice.",
+      "history": [
+        {
+          "version": 1,
+          "text": "Its evidence is the answers given since the last placement and the interview's. Of practice only cold answers count: a word's or sentence's first answer ever, or one given `placement.cold-gap` or more after its last. Spoken answers and the interview's own are not practice.",
+          "reason": "First answers come right after the lesson that teaches the item and are nearly always right; counted as cold, they put learners at the top of the scale.",
+          "date": "2026-12-04"
+        }
+      ],
+      "version": 2
     },
     {
       "id": "PLC-4",
@@ -95,7 +105,20 @@
     },
     {
       "id": "PLC-7",
-      "text": "The interview asks a settled competence `placement.confirm-items` items at its bracket; any other it asks a level up until fewer than `placement.pass-share` are right, then a level down to confirm. Never more than `placement.max-items` items in all."
+      "text": "The interview asks a settled competence `placement.confirm-items` items at its bracket; any other it starts a level below where the evidence puts it, and asks a level up until fewer than `placement.pass-share` are right, then a level down to confirm. Never more than `placement.max-items` items in all. While it runs it shows no level: the report says where the learner stands.",
+      "history": [
+        {
+          "version": 1,
+          "text": "The interview asks a settled competence `placement.confirm-items` items at its bracket; any other it asks a level up until fewer than `placement.pass-share` are right, then a level down to confirm. Never more than `placement.max-items` items in all.",
+          "reason": "Starting where an uncertain estimate puts the learner sent beginners straight to C2 items, and showing the level asked turned a placement into a score to chase.",
+          "date": "2026-12-04"
+        }
+      ],
+      "version": 2
+    },
+    {
+      "id": "PLC-19",
+      "text": "Practice counts for at most `placement.practice-cap` answers in a competence, however many it has: practice answers are not independent, and the interview must be able to outweigh them."
     },
     {
       "id": "PLC-8",
@@ -209,6 +232,13 @@
       "value": 0.35,
       "unit": "levels",
       "description": "The uncertainty, in levels, under which a competence is settled by practice alone."
+    },
+    {
+      "id": "placement.practice-cap",
+      "type": "number",
+      "value": 20,
+      "unit": "answers",
+      "description": "The most answers' worth of weight practice has in a competence: answers to the same course's items hang together, so hundreds of them say less than hundreds of separate test items, and an interview of a dozen items must still count."
     },
     {
       "id": "placement.slope",

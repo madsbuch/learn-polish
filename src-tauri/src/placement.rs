@@ -69,6 +69,9 @@ pub const COLD_GAP_DAYS: i64 = 30;
 pub const PASS_SHARE: f64 = 0.75;
 /// `placement.settled-sd`, in levels.
 pub const SETTLED_SD: f64 = 0.35;
+/// `placement.practice-cap`: the most answers' worth of weight practice has
+/// in a competence.
+pub const PRACTICE_CAP: f64 = 20.0;
 /// `placement.confirm-items`.
 pub const CONFIRM_ITEMS: usize = 3;
 /// `placement.max-items`.
@@ -163,6 +166,19 @@ pub fn estimate<'a>(prior: Estimate, obs: impl IntoIterator<Item = &'a Obs>) -> 
     let mean = grid.iter().zip(&weights).map(|(t, w)| t * w).sum::<f64>() / total;
     let var = grid.iter().zip(&weights).map(|(t, w)| (t - mean).powi(2) * w).sum::<f64>() / total;
     Estimate { theta: mean, sd: var.sqrt() }
+}
+
+/// Practice's answers in a competence, weighed down together so that they
+/// count for at most `PRACTICE_CAP` answers.
+// Spec: PLC-19
+pub fn capped<'a>(practice: impl IntoIterator<Item = &'a Obs>) -> Vec<Obs> {
+    let obs: Vec<Obs> = practice.into_iter().cloned().collect();
+    let total: f64 = obs.iter().map(|o| o.weight).sum();
+    if total <= PRACTICE_CAP {
+        return obs;
+    }
+    let scale = PRACTICE_CAP / total;
+    obs.into_iter().map(|o| Obs { weight: o.weight * scale, ..o }).collect()
 }
 
 /// Where a competence starts: the last placement's ability, less sure for
@@ -271,7 +287,9 @@ fn tags_difficulty(tags: &[GrammarTagId]) -> Option<f64> {
 }
 
 /// The cold answers given in practice since `since_ms` (not the interview's,
-/// not spoken), each with what it shows.
+/// not spoken), each with what it shows: answers given `COLD_GAP_DAYS` or
+/// more after the item's last. A first answer follows the lesson that
+/// taught the item, so it is not cold.
 // Spec: PLC-3
 pub fn practice_answers(conn: &mut Conn, since_ms: i64) -> Result<Vec<PracticeAnswer>> {
     #[derive(QueryableByName)]
@@ -291,8 +309,11 @@ pub fn practice_answers(conn: &mut Conn, since_ms: i64) -> Result<Vec<PracticeAn
     let rows: Vec<Row> = diesel::sql_query(
         "SELECT a.item_kind, a.item_id, a.exercise, a.correct, a.mistake FROM attempts a
           WHERE a.at >= ?1 AND a.source <> 'placement' AND a.item_kind IN ('word', 'sentence')
+            AND EXISTS (SELECT 1 FROM attempts b
+                         WHERE b.item_id = a.item_id AND b.at <= a.at - ?2)
             AND NOT EXISTS (SELECT 1 FROM attempts b
-                             WHERE b.item_id = a.item_id AND b.at < a.at AND b.at > a.at - ?2)",
+                             WHERE b.item_id = a.item_id AND b.at > a.at - ?2
+                               AND (b.at < a.at OR (b.at = a.at AND b.id < a.id)))",
     )
     .bind::<diesel::sql_types::BigInt, _>(since_ms)
     .bind::<diesel::sql_types::BigInt, _>(gap)
@@ -476,7 +497,7 @@ pub fn provisional(conn: &mut Conn) -> Result<Vec<Provisional>> {
         .iter()
         .map(|(key, name)| {
             let obs: Vec<&Obs> = e.practice.iter().filter(|o| o.competence == *key).collect();
-            let est = estimate(e.priors[key], obs.iter().copied());
+            let est = estimate(e.priors[key], capped(obs.iter().copied()).iter());
             Provisional {
                 key: (*key).into(),
                 name: (*name).into(),
@@ -630,7 +651,7 @@ pub fn write(conn: &mut Conn, finish: &Finish, rating: Option<&Rating>) -> Resul
         let est = if finish.beginner {
             Estimate { theta: 0.0, sd: 0.5 }
         } else {
-            estimate(e.priors[key], practice.iter().copied().chain(interview.iter()))
+            estimate(e.priors[key], capped(practice.iter().copied()).iter().chain(interview.iter()))
         };
         competences.push(CompetenceResult {
             key: (*key).into(),
@@ -1156,6 +1177,22 @@ mod tests {
         // No evidence: the prior, as it was.
         let none = estimate(start, &[]);
         assert!((none.theta - 3.0).abs() < 0.05 && (none.sd - 0.5).abs() < 0.05, "{none:?}");
+    }
+
+    // Spec: PLC-19
+    #[test]
+    fn practice_alone_cannot_carry_a_learner_to_the_top() {
+        // Hundreds of right answers on A2–B1 words: high, but not C2.
+        let many: Vec<Obs> = (0..400).map(|i| obs(2.0 + f64::from(i % 10) * 0.1, true)).collect();
+        let practice = capped(many.iter());
+        let total: f64 = practice.iter().map(|o| o.weight).sum();
+        assert!((total - PRACTICE_CAP).abs() < 1e-9);
+        let est = estimate(prior(None, 0), practice.iter());
+        assert!(est.theta < 5.0, "{est:?}");
+        // A dozen misses in the interview at B1 bring it down below B1.
+        let interview: Vec<Obs> = (0..12).map(|_| Obs { interview: true, ..obs(3.0, false) }).collect();
+        let both = estimate(prior(None, 0), practice.iter().chain(interview.iter()));
+        assert!(both.theta < 3.0, "{both:?}");
     }
 
     // Spec: PLC-6
