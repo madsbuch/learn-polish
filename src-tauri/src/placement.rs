@@ -841,7 +841,7 @@ pub struct ChoiceItem {
 }
 
 /// What the model is asked for, for each kind of item.
-fn items_prompt(competence: &str, level: &str, n: usize, tags: &[&crate::grammar::Tag], words: &[String]) -> String {
+pub(crate) fn items_prompt(competence: &str, level: &str, n: usize, tags: &[&crate::grammar::Tag], words: &[String]) -> String {
     let language = crate::frequency::LANGUAGE;
     match competence {
         "grammatical-accuracy" => format!(
@@ -866,6 +866,25 @@ fn items_prompt(competence: &str, level: &str, n: usize, tags: &[&crate::grammar
     }
 }
 
+/// The items in a reply, each kept only when its answer is one of its
+/// options; None when the reply is not readable.
+pub(crate) fn parse_items(text: &str) -> Option<Vec<ChoiceItem>> {
+    #[derive(Deserialize)]
+    struct Reply {
+        items: Vec<ChoiceItem>,
+    }
+    let reply = crate::ai::json_in::<Reply>(text).ok()?;
+    Some(reply.items.into_iter().filter(|i| i.options.len() >= 2 && i.options.contains(&i.answer)).collect())
+}
+
+/// The structures items at `level` test: the level's own; above the list's
+/// highest, its highest, in sentences of the level asked.
+pub(crate) fn tags_for(level: f64) -> Vec<&'static crate::grammar::Tag> {
+    let tag_level = |t: &crate::grammar::Tag| crate::grammar::level_of(t.key).and_then(level_value).unwrap_or(1.0);
+    let top = crate::grammar::TAGS.iter().map(tag_level).filter(|v| *v <= level).fold(1.0, f64::max);
+    crate::grammar::TAGS.iter().filter(|t| tag_level(t) == top).collect()
+}
+
 /// Items of a level for vocabulary control or grammatical accuracy, made by
 /// the chat model; each kept only when its answer is one of its options.
 // Spec: PLC-9
@@ -876,13 +895,9 @@ pub async fn items(db: &Db, competence: &str, level: &str, n: usize) -> Result<V
         let conn = &mut *guard;
         (crate::ai::api_key(conn)?, crate::ai::require_model(conn)?)
     };
-    // The structures of the level asked; above the list's highest, its
-    // highest, in sentences of the level asked.
-    let tag_level = |t: &crate::grammar::Tag| crate::grammar::level_of(t.key).and_then(level_value).unwrap_or(1.0);
-    let top = crate::grammar::TAGS.iter().map(tag_level).filter(|v| *v <= value).fold(1.0, f64::max);
     let (tags, words) = {
         let mut rng = rand::rng();
-        let mut tags: Vec<&crate::grammar::Tag> = crate::grammar::TAGS.iter().filter(|t| tag_level(t) == top).collect();
+        let mut tags = tags_for(value);
         tags.shuffle(&mut rng);
         tags.truncate(n);
         let words: Vec<String> = words_at(value, n, &mut rng).into_iter().map(|(w, _)| w).collect();
@@ -894,11 +909,7 @@ pub async fn items(db: &Db, competence: &str, level: &str, n: usize) -> Result<V
         let mut guard = db.lock();
         let _ = crate::costs::record_tokens(&mut guard, crate::costs::PLACEMENT, &model, reply.cost, competence, reply.tokens);
     }
-    #[derive(Deserialize)]
-    struct Reply {
-        items: Vec<ChoiceItem>,
-    }
-    let parsed = crate::ai::json_in::<Reply>(&reply.text).map_err(|_| {
+    let parsed = parse_items(&reply.text).ok_or_else(|| {
         crate::diagnostics::unreadable_reply(&format!("Placement items (from {model})"), &reply.text);
         Error::msg("The placement's questions came back unreadable. Try again, or pick another model in Settings → AI.")
     })?;
@@ -907,9 +918,7 @@ pub async fn items(db: &Db, competence: &str, level: &str, n: usize) -> Result<V
     let difficulty = if competence == "grammatical-accuracy" { value } else { value + 0.5 + OFFSET_RECOGNITION };
     let mut rng = rand::rng();
     Ok(parsed
-        .items
         .into_iter()
-        .filter(|i| i.options.len() >= 2 && i.options.contains(&i.answer))
         .map(|mut i| {
             i.options.shuffle(&mut rng);
             i.difficulty = difficulty;
@@ -919,6 +928,26 @@ pub async fn items(db: &Db, competence: &str, level: &str, n: usize) -> Result<V
         .collect())
 }
 
+/// What the model is asked for a writing task at `level`.
+pub(crate) fn writing_task_prompt(level: &str) -> String {
+    let language = crate::frequency::LANGUAGE;
+    format!(
+        "Set a short writing task for a placement test of {language} at CEFR {level}: a real situation and \
+         who it is written to, what to get across, and how long (2–3 sentences at A1–A2, a short paragraph \
+         from B1). Written in English, for the learner, in two or three sentences. Reply with only JSON: \
+         {{\"task\": \"…\"}}"
+    )
+}
+
+/// The task in a reply, when it is readable and not empty.
+pub(crate) fn parse_writing_task(text: &str) -> Option<String> {
+    #[derive(Deserialize)]
+    struct Reply {
+        task: String,
+    }
+    crate::ai::json_in::<Reply>(text).ok().map(|r| r.task.trim().to_string()).filter(|t| !t.is_empty())
+}
+
 /// A writing task at a level.
 pub async fn writing_task(db: &Db, level: &str) -> Result<String> {
     let (key, model) = {
@@ -926,25 +955,14 @@ pub async fn writing_task(db: &Db, level: &str) -> Result<String> {
         let conn = &mut *guard;
         (crate::ai::api_key(conn)?, crate::ai::require_model(conn)?)
     };
-    let language = crate::frequency::LANGUAGE;
-    let prompt = format!(
-        "Set a short writing task for a placement test of {language} at CEFR {level}: a real situation and \
-         who it is written to, what to get across, and how long (2–3 sentences at A1–A2, a short paragraph \
-         from B1). Written in English, for the learner, in two or three sentences. Reply with only JSON: \
-         {{\"task\": \"…\"}}"
-    );
+    let prompt = writing_task_prompt(level);
     let reply = crate::ai::complete_json(&key, &model, &[Wire::user(prompt)], 1200).await?;
     {
         let mut guard = db.lock();
         let _ = crate::costs::record_tokens(&mut guard, crate::costs::PLACEMENT, &model, reply.cost, "writing task", reply.tokens);
     }
-    #[derive(Deserialize)]
-    struct Reply {
-        task: String,
-    }
-    crate::ai::json_in::<Reply>(&reply.text)
-        .map(|r| r.task)
-        .map_err(|_| Error::msg("The writing task came back unreadable. Try again, or pick another model in Settings → AI."))
+    parse_writing_task(&reply.text)
+        .ok_or_else(|| Error::msg("The writing task came back unreadable. Try again, or pick another model in Settings → AI."))
 }
 
 /// The CEFR's descriptors for the written competences, in short, by level.
@@ -966,17 +984,10 @@ points in an idea or problem with reasonable precision. B2: passes on detailed i
 qualifies opinions and statements precisely in relation to degrees of certainty. C2: conveys finer shades of \
 meaning precisely.";
 
-/// Rates the writing against the CEFR's descriptors, and says what to work
-/// on next from the whole placement.
-// Spec: PLC-10
-pub async fn rate(db: &Db, writing: &Writing, level: &str, summary: &str) -> Result<Rating> {
-    let (key, model) = {
-        let mut guard = db.lock();
-        let conn = &mut *guard;
-        (crate::ai::api_key(conn)?, crate::ai::require_model(conn)?)
-    };
+/// What the model is asked to rate the writing by.
+pub(crate) fn rating_prompt(writing: &Writing, level: &str, summary: &str) -> String {
     let language = crate::frequency::LANGUAGE;
-    let prompt = format!(
+    format!(
         "You are rating a learner's writing in {language} for a placement test, against the Common European \
          Framework's descriptors (Companion Volume, 2020). The task was set at {level}.\n\nTask: {}\n\n\
          What they wrote:\n{}\n\nThe descriptors:\n{DESCRIPTORS}\n\n\
@@ -988,7 +999,19 @@ pub async fn rate(db: &Db, writing: &Writing, level: &str, summary: &str) -> Res
          Reply with only JSON: {{\"ratings\": [{{\"competence\": \"coherence-cohesion\", \"bracket\": \"A2\", \
          \"quote\": \"…\"}}], \"advice\": \"…\"}}",
         writing.task, writing.text
-    );
+    )
+}
+
+/// Rates the writing against the CEFR's descriptors, and says what to work
+/// on next from the whole placement.
+// Spec: PLC-10
+pub async fn rate(db: &Db, writing: &Writing, level: &str, summary: &str) -> Result<Rating> {
+    let (key, model) = {
+        let mut guard = db.lock();
+        let conn = &mut *guard;
+        (crate::ai::api_key(conn)?, crate::ai::require_model(conn)?)
+    };
+    let prompt = rating_prompt(writing, level, summary);
     let reply = crate::ai::complete_json(&key, &model, &[Wire::user(prompt)], 2500).await?;
     {
         let mut guard = db.lock();

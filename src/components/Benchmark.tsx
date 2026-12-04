@@ -32,6 +32,8 @@ const ABOUT: Record<string, string> = {
     "What the prompts ask: answer in the learner's language, keep turns short, give Polish a player, show no ids, correct a slip, and stay in simple Polish as the writing partner.",
   writing:
     "The songwriter and the example sentences on their real prompts: is the answer readable by the app, and does it meet what was asked.",
+  placement:
+    "The placement's real prompts: questions made for a level (well formed, their answer among their options, the words asked for), a writing task, and the rating of three fixed pieces of writing — a beginner's, an upper-intermediate's and one off the task — each of which must land in a span of brackets.",
   radio:
     "The radio's mixing agent on its real prompt and tools, with an example library: a bridge before every item, a song first, no episode too soon, the ids it was given, and new orders only now and then.",
 };
@@ -114,8 +116,8 @@ export function Benchmark({ onClose }: { onClose: () => void }) {
     <Sheet title="Benchmark" onClose={onClose}>
       <Stack gap={4}>
         <Text variant="small" tone="dim">
-          About 60 tests of the jobs this app gives a model: correct Polish, the tutor's tools, the app's rules, the
-          songwriter and the radio. Scored by fixed rules, not by another model. Tap a test to see what the model was
+          About 65 tests of the jobs this app gives a model: correct Polish, the tutor's tools, the app's rules, the
+          songwriter, the radio and placement. Scored by fixed rules, not by another model. Tap a test to see what the model was
           sent and what it answered.
         </Text>
         <Field label="Model to test">

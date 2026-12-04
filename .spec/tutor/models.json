@@ -127,18 +127,25 @@
     },
     {
       "id": "AI-12",
-      "text": "A model can be benchmarked on the app's own jobs (Polish, the tutor's tools, following the prompts, the songwriter and example sentences, the radio's mixing agent), scored by rules and not by another model; each run is kept with its time and cost.",
-      "version": 2,
+      "text": "A model can be benchmarked on the app's own jobs (Polish, the tutor's tools, following the prompts, the songwriter and example sentences, the radio's mixing agent, a placement's questions, writing task and rating of writing), scored by rules and not by another model; each run is kept with its time and cost.",
+      "version": 3,
       "history": [
         {
           "version": 1,
           "text": "A model can be benchmarked on the app's own jobs (Polish, tool use, following the prompts), scored by rules and not by another model; each run is kept with its time and cost.",
           "reason": "Twenty items on three jobs said little about a model, and the radio and the songwriter, which run on models of their own, were not tested.",
           "date": "2026-12-02"
+        },
+        {
+          "version": 2,
+          "text": "A model can be benchmarked on the app's own jobs (Polish, the tutor's tools, following the prompts, the songwriter and example sentences, the radio's mixing agent), scored by rules and not by another model; each run is kept with its time and cost.",
+          "reason": "Placement runs on the chat model too, and a model that writes its questions badly or rates writing far off would misplace the learner.",
+          "date": "2026-12-04"
         }
       ],
       "related": [
-        "music/radio#RADIO-2"
+        "music/radio#RADIO-2",
+        "placement#PLC-10"
       ]
     },
     {
