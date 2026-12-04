@@ -554,6 +554,7 @@ export default function App() {
               void reloadAll();
             }}
             onChanged={() => void reloadAll()}
+            onAskTutor={askTutor}
           />
         );
       }

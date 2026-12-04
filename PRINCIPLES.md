@@ -23,10 +23,12 @@ app's owner; change them only on their word.
    needs something the learner's existing things don't have yet — a level
    for every course, levels moved out of titles — the app does not fill it
    in by itself at startup (no migration-style upserts or checks of the
-   learner's content). It shows a highlighted button that asks the tutor
-   ("Add levels to 4 courses"), and the tutor does it in a conversation the
-   learner can read; once done, the button goes. New features of this kind
-   are built on the tutor. Ongoing work the app already does for the learner
+   learner's content), and it does not offer a sweep over everything either.
+   The gap is filled lazily: the thing that lacks it offers a button where it
+   is shown (a course without a level: "Give it a level" on its page), which
+   asks the tutor about that thing alone, in a conversation the learner can
+   read; once done, the button goes. New features of this kind are built on
+   the tutor. Ongoing work the app already does for the learner
    (finishing a song they asked for, keeping files in place) is fine.
 
 ## Progress

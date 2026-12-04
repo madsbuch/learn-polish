@@ -1865,7 +1865,6 @@ body:has(.session-foot) .conversation-control {
    a phone: their contents lay out exactly as direct children. */
 .practice-today__lessons,
 .practice-today__stats,
-.practice-courses__levels,
 .practice-courses__new {
   display: contents;
 }
@@ -1958,7 +1957,6 @@ body:has(.session-foot) .conversation-control {
   .practice-today__stats {
     grid-area: stats;
   }
-  .practice-courses__levels,
   .practice-courses__new {
     display: block;
     max-width: var(--sheet-width);

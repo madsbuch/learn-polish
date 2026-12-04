@@ -36,6 +36,11 @@ import { CoursePictureChangedSchema, CoursePictureStatusSchema } from "../lib/sc
 
 export type { CourseSection } from "../lib/navigation";
 
+/** What "Give it a level" asks the tutor: this course's level, nothing else. */
+function levelAsk(courseId: string, title: string): string {
+  return `Give the course "${title}" (${courseId}) a CEFR level: read it with get_course and set its level with edit_course. Change nothing else.`;
+}
+
 /**
  * A course: the lessons it lists, in its order. Words and sentences belong to
  * those lessons; the other tabs list them all, each leading to its lesson.
@@ -49,6 +54,7 @@ export function CourseDetail({
   onOpenLesson,
   onDeleted,
   onChanged,
+  onAskTutor,
 }: {
   progress: CourseProgress;
   /** The section shown: the address's to say, so coming back keeps it. */
@@ -60,6 +66,8 @@ export function CourseDetail({
   onDeleted: () => void;
   /** The course was renamed; reload the lists that show it. */
   onChanged: () => void;
+  /** Opens the tutor in a new conversation that starts with this ask. */
+  onAskTutor: (ask: string) => void;
 }) {
   const [lessons, setLessons] = useState<Lesson[] | null>(null);
   const [words, setWords] = useState<Word[] | null>(null);
@@ -206,6 +214,12 @@ export function CourseDetail({
               onClick={() => void drawPicture()}
             >
               {drawingPicture ? "Drawing a picture…" : pictureFailed !== null ? "Try again" : "Draw a picture"}
+            </Button>
+          )}
+          {/* Spec: CRS-14, PRIN-4 */}
+          {progress.course.level || closedAt !== null || progress.openEnded ? null : (
+            <Button wide variant="primary" icon={<SparkIcon />} onClick={() => onAskTutor(levelAsk(progress.course.id, names.title))}>
+              Give it a level
             </Button>
           )}
           <Inline gap={2} wrap>

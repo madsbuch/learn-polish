@@ -44,7 +44,15 @@
     },
     {
       "id": "PRIN-4",
-      "text": "The app does not fill in the learner's existing content by itself at startup. When a new feature needs something existing content lacks, a button asks the tutor to add it, in a conversation the learner can read."
+      "text": "The app does not fill in the learner's existing content by itself at startup. When a new feature needs something a piece of existing content lacks, that piece offers a button where it is shown, which asks the tutor to add it to that piece alone, in a conversation the learner can read.",
+      "version": 2,
+      "history": [
+        {
+          "version": 1,
+          "text": "The app does not fill in the learner's existing content by itself at startup. When a new feature needs something existing content lacks, a button asks the tutor to add it, in a conversation the learner can read.",
+          "reason": "Gaps are filled lazily: one button per thing, where the thing is, instead of a sweep over everything that is a migration in disguise and stays behind once done."
+        }
+      ]
     },
     {
       "id": "PRIN-5",

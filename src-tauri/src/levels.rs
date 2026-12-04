@@ -1,7 +1,7 @@
 //! How advanced a course is, on the CEFR scale learners know: A1 (a first
 //! course) to C2. The tutor gives each course a level when it makes it; a
-//! course without one gets it when the learner asks — the Exercises tab
-//! offers "Add levels" then, which asks the tutor. Nothing levels courses
+//! course without one gets it when the learner asks — its page offers
+//! "Give it a level", which asks the tutor about that course. Nothing levels courses
 //! behind the learner's back (PRINCIPLES.md). A lesson can carry its own
 //! level — a challenge above its course — and otherwise has its course's. A
 //! level is shown as a badge, never written into a title.

@@ -122,7 +122,15 @@
     },
     {
       "id": "CRS-14",
-      "text": "A course without a level is given one only when the learner asks: the Exercises tab offers a button that asks the tutor.",
+      "text": "A course without a level is given one only when the learner asks: the course's own page offers a button that asks the tutor to level that course alone.",
+      "version": 2,
+      "history": [
+        {
+          "version": 1,
+          "text": "A course without a level is given one only when the learner asks: the Exercises tab offers a button that asks the tutor.",
+          "reason": "A one-off button over every course was a migration leftover; a missing level is now offered where the course is shown, one course at a time."
+        }
+      ],
       "related": [
         "#PRIN-4"
       ]
