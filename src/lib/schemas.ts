@@ -2328,6 +2328,8 @@ export const PracticeSourceSchema = z.enum([
   "link",
   "search",
   "insights",
+  "placement",
+  "word",
   "",
 ]);
 export type PracticeSource = z.infer<typeof PracticeSourceSchema>;
@@ -2541,6 +2543,17 @@ export const GameAnsweredSchema = z.object({
   tips: z.array(SoundTipSchema),
 });
 export type GameAnswered = z.infer<typeof GameAnsweredSchema>;
+
+/** An answer on a word's page (wordpage.rs), graded and logged. */
+export const WordAnsweredSchema = z.object({
+  correct: z.boolean(),
+  /** Wrong, but one letter off (typed) or nearly heard (said). */
+  almost: z.boolean(),
+  expected: z.string(),
+  words: z.array(DiffWordSchema),
+  tips: z.array(SoundTipSchema),
+});
+export type WordAnswered = z.infer<typeof WordAnsweredSchema>;
 
 // ------------------------------------------------------------ the screens' own
 

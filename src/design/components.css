@@ -786,6 +786,7 @@ button.list-item__main:active {
   font-size: var(--font-small);
   font-weight: var(--weight-medium);
   color: var(--text-dim);
+  text-align: center;
   transition: background var(--duration-fast), color var(--duration-fast);
 }
 .segmented button[aria-pressed="true"] {

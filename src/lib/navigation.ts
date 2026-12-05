@@ -143,7 +143,9 @@ export type Segment =
   /** Taking a placement (placement.json). */
   | { kind: "placement" }
   /** A placement's report, under Progress. */
-  | { kind: "placementReport"; id: PlacementId };
+  | { kind: "placementReport"; id: PlacementId }
+  /** A word's own page (lessons/word.json), from its lesson or its course. */
+  | { kind: "word"; id: WordId };
 
 export interface Address {
   tab: Tab;
@@ -192,7 +194,8 @@ function settingsContext(tab: Tab, prev: Segment | null): boolean {
 function insightContext(prev: Segment | null): boolean {
   // A summary opens a missed word's or sentence's page above it.
   // Spec: SUM-7
-  return prev?.kind === "progress" || prev?.kind === "insight" || prev?.kind === "done";
+  // A word's page opens its answers above it.
+  return prev?.kind === "progress" || prev?.kind === "insight" || prev?.kind === "done" || prev?.kind === "word";
 }
 
 /** The path parts of one segment, given the segment before it. */
@@ -206,6 +209,7 @@ function formatSegment(seg: Segment, tab: Tab, prev: Segment | null): string[] {
     case "playlist":
     case "audioCourse":
     case "placementReport":
+    case "word":
       return [seg.id];
     case "drill":
       return [seg.challenge ? "drill;challenge" : "drill"];
@@ -355,6 +359,10 @@ function parseSegment(tokens: string[], i: number, tab: Tab, prev: Segment | nul
   }
   const lesson = LessonIdSchema.safeParse(token);
   if (lesson.success) return { segment: { kind: "lesson", id: lesson.data }, used: 1 };
+  // Spec: WPR-1
+  const word = WordIdSchema.safeParse(token);
+  if (word.success)
+    return prev?.kind === "lesson" || prev?.kind === "course" ? { segment: { kind: "word", id: word.data }, used: 1 } : null;
   const source = SourceIdSchema.safeParse(token);
   if (source.success)
     return prev?.kind === "lesson" || prev?.kind === "song"

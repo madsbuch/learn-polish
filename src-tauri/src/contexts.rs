@@ -195,6 +195,8 @@ pub fn source_label(source: &str) -> &'static str {
         "link" => "From a link",
         "search" => "From Search",
         "insights" => "From Progress",
+        "placement" => "A placement",
+        "word" => "A word's page",
         _ => "Not recorded",
     }
 }

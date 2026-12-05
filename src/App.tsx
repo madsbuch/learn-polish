@@ -39,6 +39,7 @@ import { AudioScreen } from "./screens/AudioScreen";
 import { XpDayScreen } from "./screens/XpDayScreen";
 import { QuickGames } from "./screens/QuickGames";
 import { PlacementReportScreen, PlacementScreen } from "./screens/Placement";
+import { WordPractice } from "./screens/WordPractice";
 import { setHapticsEnabled } from "./lib/haptics";
 import { CheckIn, type Writing } from "./screens/CheckIn";
 import { Music, preloadLibrary, SongScreen } from "./screens/Music";
@@ -550,6 +551,7 @@ export default function App() {
             today={overview.today}
             onBack={goUp}
             onOpenLesson={opens.onOpenLesson}
+            onOpenWord={(id) => open({ kind: "word", id })}
             onDeleted={() => {
               goUp();
               void reloadAll();
@@ -572,6 +574,17 @@ export default function App() {
             onDeleted={back}
             onRead={(source) => open({ kind: "source", id: source.id })}
             onGone={back}
+            onOpenWord={(id) => open({ kind: "word", id })}
+          />
+        );
+      case "word":
+        return (
+          <WordPractice
+            key={last.id}
+            wordId={last.id}
+            onBack={goUp}
+            onOpenLesson={opens.onOpenLesson}
+            onOpenAnswers={() => open({ kind: "insight", page: { page: "word", wordId: last.id } })}
           />
         );
       case "source":

@@ -163,7 +163,8 @@ export function bestOf(attempts: Attempt[]): Attempt | null {
  * when a word came out as another. `onBest` hears the best go so far (what
  * counts), `onRight` the first go heard right. Locked once the card is
  * checked: the best go stays shown. A refused microphone says how to allow
- * it and offers to go on without speaking (`onSkip`).
+ * it and offers to go on without speaking (`onSkip`; none where there is
+ * nothing to go on to). `onGo` hears every go, as it is heard.
  */
 export function SpeakPanel({
   expected,
@@ -171,6 +172,7 @@ export function SpeakPanel({
   locked,
   onBest,
   onRight,
+  onGo,
   onSkip,
   skipLabel = "Skip speaking for now",
 }: {
@@ -179,7 +181,8 @@ export function SpeakPanel({
   locked: boolean;
   onBest: (best: Attempt) => void;
   onRight?: (attempt: Attempt) => void;
-  onSkip: () => void;
+  onGo?: (attempt: Attempt) => void;
+  onSkip?: () => void;
   skipLabel?: string;
 }) {
   const [attempts, setAttempts] = useState<Attempt[]>([]);
@@ -203,6 +206,7 @@ export function SpeakPanel({
       noteInput(heard.text);
       const all = [...attempts, attempt];
       setAttempts(all);
+      onGo?.(attempt);
       const best = bestOf(all);
       if (best) onBest(best);
       // The first go heard right finishes the card.
@@ -230,16 +234,18 @@ export function SpeakPanel({
           <Button size="sm" onClick={() => void mic.toggle()}>
             Try again
           </Button>
-          <Button
-            size="sm"
-            variant="primary"
-            onClick={() => {
-              logEvent({ kind: "card_skipped", details: { reason: `mic_${mic.problem?.problem ?? "failed"}`, word: expected.slice(0, 80) } });
-              onSkip();
-            }}
-          >
-            Continue without speaking
-          </Button>
+          {onSkip ? (
+            <Button
+              size="sm"
+              variant="primary"
+              onClick={() => {
+                logEvent({ kind: "card_skipped", details: { reason: `mic_${mic.problem?.problem ?? "failed"}`, word: expected.slice(0, 80) } });
+                onSkip();
+              }}
+            >
+              Continue without speaking
+            </Button>
+          ) : null}
         </div>
       </Stack>
     );
@@ -302,7 +308,7 @@ export function SpeakPanel({
           ) : null}
         </div>
       ) : null}
-      {!locked ? (
+      {!locked && onSkip ? (
         <div className="speak-skip">
           <Button variant="plain" size="sm" onClick={onSkip}>
             {skipLabel}

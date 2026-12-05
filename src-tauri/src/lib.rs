@@ -71,6 +71,7 @@ mod rawlog;
 mod contexts;
 mod frequency;
 mod placement;
+mod wordpage;
 
 
 use tauri::{Emitter, Manager};
@@ -230,6 +231,7 @@ pub fn run() {
             practice::submit_answer,
             learnlog::learning_log,
             games::quick_game_answer,
+            wordpage::word_practice_answer,
             analytics::analytics_overview,
             analytics::analytics_hard,
             analytics::analytics_mistakes,
@@ -3141,6 +3143,46 @@ mod integration {
         assert!(find("tralala").is_none(), "no meaning, no entry: the tutor is offered instead");
     }
 
+    // Spec: WPR-3, WPR-4, WPR-6
+    #[test]
+    fn a_words_page_logs_its_answers_and_leaves_the_schedule_and_xp_alone() {
+        use crate::schema::{attempts, reviews, words};
+        let mut conn = scratch_db("word-page");
+        let (id, pl): (WordId, String) = words::table
+            .filter(words::pl.eq("kawa"))
+            .select((words::id, words::pl))
+            .first(&mut conn)
+            .unwrap();
+        let reviews_of = |conn: &mut Conn| reviews::table.select((reviews::item_id, reviews::due_day, reviews::reps)).load::<(String, i64, i64)>(conn).unwrap();
+        let (before, xp) = (reviews_of(&mut conn), stats::total_xp(&mut conn).unwrap());
+        let ask = |conn: &mut Conn, mode: &str, given: &str| {
+            crate::wordpage::answer(conn, crate::wordpage::WordAnswer { word_id: id, mode: mode.into(), given: given.into(), run: String::new(), signals: None })
+        };
+        // Typed as a typing card is: the right word, one letter off, another word.
+        assert!(ask(&mut conn, "type", "Kawa").unwrap().correct);
+        let off = ask(&mut conn, "dictation", "kawe").unwrap();
+        assert!(!off.correct && off.almost && off.expected == pl);
+        assert!(!ask(&mut conn, "type", "herbata").unwrap().almost);
+        // Said: heard and compared word by word.
+        let said = ask(&mut conn, "say", "kawa").unwrap();
+        assert!(said.correct && !said.words.is_empty());
+        assert!(ask(&mut conn, "sing", "kawa").is_err());
+        // Logged on the word, from its page; no check-in moved and no XP paid.
+        let logged: Vec<(String, String, String, i64)> = attempts::table
+            .filter(attempts::item_id.eq(id.to_string()))
+            .order(attempts::id)
+            .select((attempts::exercise, attempts::source, attempts::direction, attempts::correct))
+            .load(&mut conn)
+            .unwrap();
+        assert_eq!(
+            logged.iter().map(|(e, s, _, c)| (e.as_str(), s.as_str(), *c)).collect::<Vec<_>>(),
+            [("word:type", "word", 1), ("word:dictation", "word", 0), ("word:type", "word", 0), ("word:say", "word", 1)]
+        );
+        assert!(logged.iter().all(|(_, _, d, _)| !d.is_empty()));
+        assert_eq!(reviews_of(&mut conn), before);
+        assert_eq!(stats::total_xp(&mut conn).unwrap(), xp);
+    }
+
     #[test]
     fn quick_games_pay_a_little_and_leave_the_schedule_alone() {
         let mut conn = scratch_db("quick-games");
@@ -4686,6 +4728,10 @@ INSERT INTO files (id, kind, name, mime, size, sha256, bytes, created_at) VALUES
         write("GameFinished", &crate::games::finish(&mut conn, "match", 8, 42_000, 1).unwrap());
         write("GameAnswered", &crate::games::answer(&mut conn, crate::games::GameAnswer {
             game: "dictation".into(), item_id: Some(sentences[0].to_string()), expected: "Poproszę kawę.".into(), given: "poprosze kawy".into(), ..Default::default()
+        }).unwrap());
+        let kawa: WordId = crate::schema::words::table.filter(crate::schema::words::pl.eq("kawa")).select(crate::schema::words::id).first(&mut conn).unwrap();
+        write("WordAnswered", &crate::wordpage::answer(&mut conn, crate::wordpage::WordAnswer {
+            word_id: kawa, mode: "say".into(), given: "kawa".into(), run: String::new(), signals: None,
         }).unwrap());
         // The learning log's pages, on what this test answered.
         let all_time = crate::analytics::Filter::default();

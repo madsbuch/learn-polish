@@ -159,6 +159,8 @@ export const SOURCES: { value: string; label: string }[] = [
   { value: "tutor", label: "From the tutor" },
   { value: "music", label: "From Music" },
   { value: "link", label: "From a link" },
+  { value: "placement", label: "A placement" },
+  { value: "word", label: "A word's page" },
   { value: "none", label: "Not recorded" },
 ];
 

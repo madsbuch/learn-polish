@@ -36,7 +36,7 @@ import { lessonType } from "../lib/lessonTypes";
 import { useSyncReload } from "../lib/sync";
 import { MasteryPoints } from "../components/MasteryPoints";
 import { CHALLENGE_EXPLAINED, CHALLENGE_LABEL, PERIOD_CHOICES, complexityName, complexityTone, dayToDate, dueLabel, kindName, minutes } from "../lib/lessons";
-import type { LessonDetail, LessonId, PracticeContext, WikiSource } from "../lib/schemas";
+import type { LessonDetail, LessonId, PracticeContext, WikiSource, WordId } from "../lib/schemas";
 
 /** Sections that head the page, above its columns: a scene, a story. */
 const HEADERS = ["scene", "story"];
@@ -63,6 +63,7 @@ export function LessonPage({
   onDeleted,
   onRead,
   onGone,
+  onOpenWord,
 }: {
   lessonId: LessonId;
   /** Where it was opened from (a course page, the daily five…), for the learning log. */
@@ -76,6 +77,8 @@ export function LessonPage({
   onRead: (source: WikiSource) => void;
   /** It was deleted elsewhere (another device, the tutor). */
   onGone: () => void;
+  /** A word's own page. */
+  onOpenWord: (wordId: WordId) => void;
 }) {
   const [lesson, setLesson] = useState<LessonDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -265,11 +268,20 @@ export function LessonPage({
           </Section>
         ) : null;
       case "words":
-        return lesson.words.length > 0 ? (
-          <Section title={`${lesson.words.length} words`}>
+        return lesson.wordPictures.length > 0 ? (
+          <Section title={`${lesson.wordPictures.length} words`}>
             <List>
-              {lesson.words.map(([pl, en]) => (
-                <ListItem key={pl} selectable title={pl} subtitle={en} trailing={<SpeakButton text={pl} />} />
+              {lesson.wordPictures.map((word) => (
+                <ListItem
+                  key={word.wordId}
+                  selectable
+                  title={word.word}
+                  subtitle={word.meaning}
+                  label={`${word.word}: practise it`}
+                  // Spec: WPR-1
+                  onClick={() => onOpenWord(word.wordId)}
+                  trailing={<SpeakButton text={word.word} />}
+                />
               ))}
             </List>
           </Section>

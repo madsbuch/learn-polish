@@ -48,6 +48,7 @@ import {
   TopicsPageSchema,
   ComparisonSchema,
   GameAnsweredSchema,
+  WordAnsweredSchema,
   HardItemSchema,
   ItemHistorySchema,
   MetWordDetailSchema,
@@ -304,6 +305,14 @@ export const api = {
     signals?: AnswerSignals;
     card?: CardShownIn;
   }) => call(GameAnsweredSchema, "quick_game_answer", { answer }),
+  /** An answer on a word's page: graded, logged, no review and no XP (wordpage.rs). */
+  wordPracticeAnswer: (answer: {
+    wordId: WordId;
+    mode: "type" | "dictation" | "say";
+    given: string;
+    run?: string;
+    signals?: AnswerSignals;
+  }) => call(WordAnsweredSchema, "word_practice_answer", { answer }),
   /** A page of the raw learning log, newest first, after `before`. */
   rawLog: (filter: RawFilter, before: RawCursor | null, limit = 50) =>
     call(RawPageSchema, "learning_raw_log", { filter, before, limit }),

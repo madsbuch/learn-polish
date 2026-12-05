@@ -246,6 +246,9 @@ pub fn exercise_label(kind: &str) -> String {
         "game:sounds" => "Sound pairs game",
         "game:say" => "Say it game",
         "game:match" => "Match pairs",
+        "word:type" => "Written on its page",
+        "word:dictation" => "Heard and written on its page",
+        "word:say" => "Said on its page",
         other => other,
     }
     .to_string()

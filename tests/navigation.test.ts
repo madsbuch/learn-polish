@@ -48,6 +48,9 @@ describe("addresses", () => {
       `/${crs}/${ls}/done`,
       `/${crs}/${ls}/${src}`,
       `/${ls}`,
+      `/${crs}/${ls}/${wd}`,
+      `/${crs}/words/${wd}`,
+      `/${crs}/${ls}/${wd}/${wd}`,
       "/search",
       "/games",
       "/games/match",
@@ -99,6 +102,14 @@ describe("addresses", () => {
     // A drill belongs to a lesson; a playlist to the Music tab.
     expect(parse(`/${crs}/drill`)).toBeNull();
     expect(parse(`/tutor/${id("pl", 8)}`)).toBeNull();
+  });
+
+  // Spec: WPR-1
+  test("a word's page opens from its lesson or its course, and opens its answers above it", () => {
+    expect(at(`/${crs}/${ls}/${wd}`).trail.at(-1)).toEqual({ kind: "word", id: wd });
+    expect(at(`/${crs}/words/${wd}`).trail.at(-1)).toEqual({ kind: "word", id: wd });
+    expect(at(`/${crs}/${ls}/${wd}/${wd}`).trail.at(-1)).toEqual({ kind: "insight", page: { page: "word", wordId: wd } });
+    expect(parse(`/tutor/${wd}`)).toBeNull();
   });
 });
 

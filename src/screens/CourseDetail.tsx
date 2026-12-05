@@ -30,7 +30,7 @@ import { api, errorMessage } from "../lib/api";
 import { annotateAsk, tagAsk, topicsAsk } from "../lib/insights";
 import { fileUrl } from "../lib/files";
 import { CHALLENGE_EXPLAINED, dayToDate, mastered, MASTERY_FULL, roughDuration, standing, standingText } from "../lib/lessons";
-import type { CourseClosed, CourseGaps, CoursePictureStatus, CourseProgress, FileId, Lesson, LessonId, Sentence, Word } from "../lib/schemas";
+import type { CourseClosed, CourseGaps, CoursePictureStatus, CourseProgress, FileId, Lesson, LessonId, Sentence, Word, WordId } from "../lib/schemas";
 import { onEvent } from "../lib/events";
 import { useSyncReload } from "../lib/sync";
 import { CoursePictureChangedSchema, CoursePictureStatusSchema } from "../lib/schemas";
@@ -53,6 +53,7 @@ export function CourseDetail({
   today,
   onBack,
   onOpenLesson,
+  onOpenWord,
   onDeleted,
   onChanged,
   onAskTutor,
@@ -64,6 +65,8 @@ export function CourseDetail({
   today: number;
   onBack: () => void;
   onOpenLesson: (lessonId: LessonId) => void;
+  /** A word's own page. */
+  onOpenWord: (wordId: WordId) => void;
   onDeleted: () => void;
   /** The course was renamed; reload the lists that show it. */
   onChanged: () => void;
@@ -332,8 +335,9 @@ export function CourseDetail({
                     selectable
                     title={word.pl}
                     subtitle={`${word.meaning} · ${word.lesson}`}
-                    label={`${word.pl}: open ${word.lesson}`}
-                    onClick={() => onOpenLesson(word.lessonId)}
+                    label={`${word.pl}: practise it`}
+                    // Spec: WPR-1
+                    onClick={() => onOpenWord(word.id)}
                     trailing={<SpeakButton text={word.pl} />}
                   />
                 ))}

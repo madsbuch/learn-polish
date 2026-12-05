@@ -52,7 +52,7 @@ pub(crate) fn normalize(text: &str) -> String {
     out.trim_end().to_string()
 }
 
-fn answers_match(expected: &str, given: &str) -> bool {
+pub(crate) fn answers_match(expected: &str, given: &str) -> bool {
     let given = normalize(given);
     if normalize(expected).is_empty() {
         return true;
@@ -75,7 +75,7 @@ fn answers_match(expected: &str, given: &str) -> bool {
 /// slip. Checked like [`answers_match`]: the whole answer, or any one of its
 /// listed alternatives.
 // Spec: DRILL-3
-fn almost_matches(expected: &str, given: &str) -> bool {
+pub(crate) fn almost_matches(expected: &str, given: &str) -> bool {
     let given = normalize(given);
     if given.is_empty() {
         return false;

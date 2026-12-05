@@ -1,0 +1,67 @@
+{
+  "$schema": "https://raw.githubusercontent.com/madsbuch/better-github/main/schema/spec.schema.json",
+  "title": "A word's page",
+  "summary": "One word, practised as often as the learner likes: heard, written, said and talked about.",
+  "order": 4.5,
+  "description": "A drill decides which card a word gets. A word's page is where the learner chooses instead: hear it, write it, say it, and keep one conversation about it with the tutor.",
+  "stories": [
+    {
+      "id": "US-WPR-1",
+      "as": "a learner who wants one word to stick",
+      "want": "to hear it, write it, say it and ask about it in one place, as often as I like",
+      "soThat": "I can work on the word itself, not wait for a drill to ask it",
+      "requirements": [
+        "#WPR-1",
+        "#WPR-2",
+        "#WPR-3",
+        "#WPR-4",
+        "#WPR-5"
+      ]
+    }
+  ],
+  "requirements": [
+    {
+      "id": "WPR-1",
+      "text": "Each word listed on a lesson's or a course's page opens the word's page, which can be practised as often as the learner likes, whatever the word's level.",
+      "related": [
+        "#PRIN-2",
+        "#CRS-15"
+      ]
+    },
+    {
+      "id": "WPR-2",
+      "text": "A word's page says the word, normally and slowly."
+    },
+    {
+      "id": "WPR-3",
+      "text": "A word's page asks the word to be written, from its meaning or from hearing it, keeps it hidden until the answer is checked, and checks it as a typing card does.",
+      "related": [
+        "#DRILL-3"
+      ]
+    },
+    {
+      "id": "WPR-4",
+      "text": "A word's page has the word said aloud, then heard and compared as on a speaking card.",
+      "related": [
+        "#SPK-3",
+        "#SPK-4"
+      ]
+    },
+    {
+      "id": "WPR-5",
+      "text": "A word's page holds the word's conversation with the tutor, the same one carried on from any drill, so talking about a word always continues where it left off.",
+      "related": [
+        "#DRILL-12"
+      ]
+    },
+    {
+      "id": "WPR-6",
+      "text": "An answer on a word's page is written to the learning log as practice on the word's page; like a game, it moves no check-in and pays no XP, because an answer the learner can look up a tap away is not recall.",
+      "related": [
+        "#GAME-5",
+        "#LOG-1",
+        "#PRIN-7"
+      ]
+    }
+  ]
+}

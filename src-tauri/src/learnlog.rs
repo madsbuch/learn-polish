@@ -96,6 +96,7 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("search", "something found with Search"),
     ("insights", "the Progress pages"),
     ("placement", "a placement's interview"),
+    ("word", "a word's own page"),
 ];
 
 /// Where practice happens, as the screens say it: how it was reached and
@@ -146,10 +147,10 @@ pub fn direction(exercise: &str) -> &'static str {
     match exercise {
         "recognise" => "pl→en",
         "produce" => "en→pl",
-        "type" | "sceneType" => "en→pl typed",
+        "type" | "sceneType" | "word:type" => "en→pl typed",
         "wordOrder" | "wordOrderTwo" | "wordOrderSet" => "en→pl tiles",
         "bankDictation" => "audio→pl word bank",
-        "wordDictation" => "audio→pl typed word",
+        "wordDictation" | "word:dictation" => "audio→pl typed word",
         "gapType" => "pl gap typed",
         "gapFill" => "pl gaps",
         "dialogueGap" => "dialogue→pl",
@@ -162,7 +163,7 @@ pub fn direction(exercise: &str) -> &'static str {
         "sceneName" => "picture spot→pl",
         "sceneWhere" => "picture→pl place",
         "storyQuestion" => "story→answer",
-        "sayIt" | "game:say" => "pl→speech",
+        "sayIt" | "game:say" | "word:say" => "pl→speech",
         "dialogueSay" => "en→speech",
         "checkin" | "checkinMistake" => "conversation",
         _ => "",
