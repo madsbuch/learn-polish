@@ -305,10 +305,10 @@ export const api = {
     signals?: AnswerSignals;
     card?: CardShownIn;
   }) => call(GameAnsweredSchema, "quick_game_answer", { answer }),
-  /** An answer on a word's page: graded, logged, no review and no XP (wordpage.rs). */
+  /** An answer on a word's page: graded and logged (a copy only graded), no review and no XP (wordpage.rs). */
   wordPracticeAnswer: (answer: {
     wordId: WordId;
-    mode: "type" | "dictation" | "say";
+    mode: "copy" | "type" | "dictation" | "say";
     given: string;
     run?: string;
     signals?: AnswerSignals;

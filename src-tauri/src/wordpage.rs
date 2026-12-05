@@ -16,14 +16,15 @@ use crate::schema::words;
 pub const EXERCISE_PREFIX: &str = "word:";
 
 /// The ways a word's page asks the word, as the log names them.
-pub const MODES: &[&str] = &["type", "dictation", "say"];
+pub const MODES: &[&str] = &["copy", "type", "dictation", "say"];
 
 /// An answer given on a word's page.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WordAnswer {
     pub word_id: WordId,
-    /// "type" (from its meaning), "dictation" (from hearing it) or "say".
+    /// "copy" (with the word in view), "type" (from its meaning),
+    /// "dictation" (from hearing it) or "say".
     pub mode: String,
     /// What was typed, or what was heard said.
     pub given: String,
@@ -62,6 +63,10 @@ pub fn answer(conn: &mut Conn, a: WordAnswer) -> Result<WordAnswered> {
         let almost = !right && crate::practice::almost_matches(&expected, &a.given);
         (right, almost, crate::dictation::check(&expected, &a.given).words, vec![])
     };
+    // A copy is checked, not logged: the word was in view.
+    if a.mode == "copy" {
+        return Ok(WordAnswered { correct, almost, expected, words: diff, tips });
+    }
     let exercise = format!("{EXERCISE_PREFIX}{}", a.mode);
     let mistake = crate::mistakes::classify(&crate::mistakes::Graded {
         exercise: &exercise,

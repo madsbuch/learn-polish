@@ -3167,6 +3167,9 @@ mod integration {
         let said = ask(&mut conn, "say", "kawa").unwrap();
         assert!(said.correct && !said.words.is_empty());
         assert!(ask(&mut conn, "sing", "kawa").is_err());
+        // A copy is checked like the rest, but not logged.
+        let copied = ask(&mut conn, "copy", "kawa").unwrap();
+        assert!(copied.correct && copied.expected == pl);
         // Logged on the word, from its page; no check-in moved and no XP paid.
         let logged: Vec<(String, String, String, i64)> = attempts::table
             .filter(attempts::item_id.eq(id.to_string()))

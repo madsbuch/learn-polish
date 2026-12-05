@@ -149,6 +149,7 @@ export function Screen({
   header,
   nav = true,
   footer,
+  docked = false,
   backdrop,
   width = "reading",
   stagger,
@@ -180,6 +181,12 @@ export function Screen({
    * e.g. the tutor's message box. It never scrolls away or floats.
    */
   footer?: ReactNode;
+  /**
+   * The header docked as with a footer, footer or not: for a page whose
+   * parts swap under it (tabs that add a footer and take it away), so the
+   * header does not move.
+   */
+  docked?: boolean;
   children: ReactNode;
 }) {
   const pushed = Boolean(onBack || onClose);
@@ -216,7 +223,7 @@ export function Screen({
       {actions ? <div className="screen-header__actions">{actions}</div> : null}
     </header>
   );
-  if (!footer) {
+  if (!footer && !docked) {
     return (
       <ScreenEnterProvider value={enter}>
         <div ref={scrollRef} className="screen" data-width={width} data-nav={nav} data-backdrop={Boolean(backdrop)} data-enter={enter}>
@@ -234,12 +241,14 @@ export function Screen({
       <div className="screen-top" data-width={width} data-enter={enter}>
         {head}
       </div>
-      <div ref={scrollRef} className="screen" data-width={width} data-nav={nav} data-footer="true" data-enter={enter}>
+      <div ref={scrollRef} className="screen" data-width={width} data-nav={nav} data-footer={Boolean(footer)} data-docked="true" data-enter={enter}>
         <div className={bodyClass}>{children}</div>
       </div>
-      <div className="screen-footer" data-width={width} data-nav={nav} data-enter={enter}>
-        {footer}
-      </div>
+      {footer ? (
+        <div className="screen-footer" data-width={width} data-nav={nav} data-enter={enter}>
+          {footer}
+        </div>
+      ) : null}
     </ScreenEnterProvider>
   );
 }

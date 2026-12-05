@@ -91,7 +91,8 @@ Every screen is a `Screen`:
 - An input that must stay in reach (the tutor's message box) goes in
   `footer`: it is docked above the tab bar, never sticky or
   floating. A screen with a footer docks its header too, so only the middle
-  scrolls and Back is always in reach.
+  scrolls and Back is always in reach. A page whose tabs add a footer and take
+  it away passes `docked`, so its header stays docked, and still, on every tab.
 - Sheets (`Sheet`) are for short tasks that return to where you were: picking
   a playlist, a speaker, reading an explanation.
 

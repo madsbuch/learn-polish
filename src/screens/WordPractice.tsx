@@ -34,7 +34,7 @@ import type { LessonId, MetWordDetail, WordAnswered, WordId } from "../lib/schem
  */
 
 type Part = "hear" | "write" | "say" | "talk";
-type From = "meaning" | "hearing";
+type From = "copy" | "meaning" | "hearing";
 
 const PARTS: { value: Part; label: string }[] = [
   { value: "hear", label: "Hear" },
@@ -58,7 +58,7 @@ export function WordPractice({
   const [detail, setDetail] = useState<MetWordDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [part, setPart] = useState<Part>("hear");
-  /** Writing, with the answer not yet checked: the word stays hidden. */
+  /** Writing from memory, with the answer not yet checked: the word stays hidden. */
   const [hiding, setHiding] = useState(false);
   /** This visit's go at it, for the learning log. */
   const run = useRef(`word:${wordId}:${Date.now()}`);
@@ -86,9 +86,12 @@ export function WordPractice({
   return (
     <Screen
       title={hidden ? "Write it" : word.pl}
-      subtitle={hidden ? undefined : word.en}
+      // A subtitle on every tab, and the header docked on every tab (Talk
+      // docks it for its message box): the header never moves.
+      subtitle={hidden ? "Hidden until you check" : word.en}
       onBack={onBack}
       nav={false}
+      docked
       info={
         <p>
           Practise this word as often as you like. Your answers here show in Progress, but they don't move its
@@ -187,7 +190,8 @@ function Write({
   onHiding: (hiding: boolean) => void;
 }) {
   const word = detail.word;
-  const [from, setFrom] = useState<From>("meaning");
+  // Copying first: a word is often still being learnt to spell.
+  const [from, setFrom] = useState<From>("copy");
   const [typed, setTyped] = useState("");
   const [result, setResult] = useState<WordAnswered | null>(null);
   const [checking, setChecking] = useState(false);
@@ -197,9 +201,9 @@ function Write({
   const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    onHiding(result === null);
+    onHiding(from !== "copy" && result === null);
     return () => onHiding(false);
-  }, [result, onHiding]);
+  }, [from, result, onHiding]);
 
   async function check() {
     if (checking || result || typed.trim() === "") return;
@@ -208,7 +212,7 @@ function Write({
     try {
       const answer = await api.wordPracticeAnswer({
         wordId,
-        mode: from === "meaning" ? "type" : "dictation",
+        mode: from === "copy" ? "copy" : from === "meaning" ? "type" : "dictation",
         given: typed,
         run,
       });
@@ -242,6 +246,9 @@ function Write({
   return (
     <>
       <ChoiceRow>
+        <Choice selected={from === "copy"} onClick={() => again("copy")}>
+          Copy it
+        </Choice>
         <Choice selected={from === "meaning"} onClick={() => again("meaning")}>
           From its meaning
         </Choice>
@@ -250,13 +257,30 @@ function Write({
         </Choice>
       </ChoiceRow>
       <div className="prompt-card">
-        {from === "meaning" ? (
+        {from === "copy" ? (
+          <>
+            <Text variant="display" tone="polish" selectable>
+              {word.pl}
+            </Text>
+            <Text variant="caption" tone="faint">
+              {word.en}
+            </Text>
+            <SpeakButton text={word.pl} size="sm" />
+          </>
+        ) : from === "meaning" ? (
           <Text variant="display">{word.en}</Text>
         ) : (
           <HearPrompt pl={word.pl} round={round} />
         )}
       </div>
-      <Field label="Your answer" hint={'Polish letters are optional — "czesc" counts as "cześć".'}>
+      <Field
+        label="Your answer"
+        hint={
+          from === "copy"
+            ? "Copy it letter for letter, Polish letters too: a missing one is marked."
+            : 'Polish letters are optional — "czesc" counts as "cześć".'
+        }
+      >
         <input
           ref={input}
           value={typed}

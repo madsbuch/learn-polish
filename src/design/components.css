@@ -44,8 +44,10 @@
   padding-bottom: calc(var(--safe-bottom) + var(--space-8));
 }
 /* With a docked header and footer, only the middle scrolls. */
-.screen[data-footer="true"] {
+.screen[data-docked="true"] {
   padding-top: var(--space-4);
+}
+.screen[data-footer="true"] {
   padding-bottom: var(--space-4);
 }
 .screen-top {

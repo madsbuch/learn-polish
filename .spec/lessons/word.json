@@ -34,9 +34,18 @@
     },
     {
       "id": "WPR-3",
-      "text": "A word's page asks the word to be written, from its meaning or from hearing it, keeps it hidden until the answer is checked, and checks it as a typing card does.",
+      "text": "A word's page asks the word to be written: copied with the word in view, from its meaning, or from hearing it, the last two with the word hidden until the answer is checked; each is checked as a typing card is.",
       "related": [
         "#DRILL-3"
+      ],
+      "version": 2,
+      "history": [
+        {
+          "version": 1,
+          "text": "A word's page asks the word to be written, from its meaning or from hearing it, keeps it hidden until the answer is checked, and checks it as a typing card does.",
+          "reason": "A learner still learning to spell a word needs to see it while writing it; copying comes before writing from memory.",
+          "date": "2026-12-05"
+        }
       ]
     },
     {
@@ -56,11 +65,20 @@
     },
     {
       "id": "WPR-6",
-      "text": "An answer on a word's page is written to the learning log as practice on the word's page; like a game, it moves no check-in and pays no XP, because an answer the learner can look up a tap away is not recall.",
+      "text": "An answer on a word's page is written to the learning log as practice on the word's page, except a copy, which recalls nothing; like a game, none moves a check-in or pays XP, because an answer the learner can look up a tap away is not recall.",
       "related": [
         "#GAME-5",
         "#LOG-1",
         "#PRIN-7"
+      ],
+      "version": 2,
+      "history": [
+        {
+          "version": 1,
+          "text": "An answer on a word's page is written to the learning log as practice on the word's page; like a game, it moves no check-in and pays no XP, because an answer the learner can look up a tap away is not recall.",
+          "reason": "A copied word was in view, so it says nothing about what the learner knows and would skew the word's answers.",
+          "date": "2026-12-05"
+        }
       ]
     }
   ]
