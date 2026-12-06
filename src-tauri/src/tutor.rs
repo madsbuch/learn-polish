@@ -442,10 +442,15 @@ pub fn tool_definitions() -> Vec<Tool> {
         tool(
             "create_course",
             "Building the course…",
-            "Create a new course on a theme: a small learning path. The words, sentences and \
-             dialogue are cut into drills (some word batches are typed, for variety); the lessons \
-             and the writing lesson join them; the app orders it all — conversation, words, \
-             lessons and sentences interleaved, writing last. It can be practised straight away.",
+            // Spec: CRS-21
+            &format!(
+                "Create a new course on a theme: a small learning path. Its words are what is in the \
+                 theme and what is done in it: at least {}% of them verbs, in the infinitive. The words, \
+                 sentences and dialogue are cut into drills (some word batches are typed, for variety); \
+                 the lessons and the writing lesson join them; the app orders it all — conversation, \
+                 words, lessons and sentences interleaved, writing last. It can be practised straight away.",
+                (courses::VERB_SHARE * 100.0).round()
+            ),
             json!({
                 "type": "object",
                 "properties": {
@@ -1878,6 +1883,8 @@ fn run_tool_steps(conn: &mut Conn, name: &str, arguments: &str) -> Result<Outcom
     match name {
         "create_course" => {
             let args: CreateArgs = parse(arguments)?;
+            let mut problems = Vec::new();
+            problems.extend(courses::verbs_wanted(&args.course.words));
             let created = courses::create(conn, args.course, "tutor")?;
             let course_id = created.course_id;
             if let Some(level) = &args.level {
@@ -1885,7 +1892,6 @@ fn run_tool_steps(conn: &mut Conn, name: &str, arguments: &str) -> Result<Outcom
             }
             // The lessons and the writing lesson join the course; one that
             // cannot be made is reported, not a reason to lose the course.
-            let mut problems = Vec::new();
             let mut lessons = 0;
             for mut study in args.study_lessons {
                 study.course_id = Some(course_id);

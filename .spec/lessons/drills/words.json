@@ -28,7 +28,16 @@
     },
     {
       "id": "WRD-4",
-      "text": "A course's new words are cut into lessons of `drill.words-max`, every third of them a typing lesson and the rest words lessons.",
+      "text": "A course's new words are cut into lessons as a course's words are, every third of them a typing lesson and the rest words lessons.",
+      "version": 2,
+      "history": [
+        {
+          "version": 1,
+          "text": "A course's new words are cut into lessons of `drill.words-max`, every third of them a typing lesson and the rest words lessons.",
+          "reason": "How the words are cut is the course's to say: as even as they can be, each with its share of the verbs.",
+          "date": "2026-12-06"
+        }
+      ],
       "related": [
         "#CRS-2"
       ]

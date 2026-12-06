@@ -496,8 +496,55 @@ fn course_sentences_known(conn: &mut Conn, course_id: CourseId) -> Result<HashSe
         .collect())
 }
 
+/// The least share of a new course's words that are verbs.
+// Spec: CRS-21
+pub const VERB_SHARE: f64 = 0.25;
+
+/// What to tell the tutor when a new course's words are too few verbs.
+// Spec: CRS-21
+pub fn verbs_wanted(words: &[NewWord]) -> Option<String> {
+    let verbs = words.iter().filter(|w| normalize_pos(&w.pos) == "v").count();
+    let short = crate::convert::real_len(verbs) < VERB_SHARE * crate::convert::real_len(words.len());
+    short.then(|| {
+        format!(
+            "Only {verbs} of its {} words are verbs: a course teaches what is done in its theme too. Add its verbs with add_to_course.",
+            words.len()
+        )
+    })
+}
+
+/// A course's new words cut into drills of at most `size`, as few as fit
+/// and as even as they can be, each with its share of the verbs, the nouns
+/// and the rest: the words are dealt out like cards, verbs first, so no
+/// drill is all nouns. Each drill keeps the words in the order given.
+// Spec: CRS-2
+pub fn deal(words: &[NewWord], size: usize) -> Vec<Vec<NewWord>> {
+    if words.is_empty() || size == 0 {
+        return vec![];
+    }
+    let drills = words.len().div_ceil(size);
+    let kind = |w: &NewWord| match normalize_pos(&w.pos).as_str() {
+        "v" => 0,
+        p if p == "n" || p.starts_with("n-") || p == "proper" => 1,
+        _ => 2,
+    };
+    let mut order: Vec<usize> = (0..words.len()).collect();
+    order.sort_by_key(|&i| kind(&words[i]));
+    let mut dealt: Vec<Vec<usize>> = vec![Vec::new(); drills];
+    for (n, i) in order.into_iter().enumerate() {
+        dealt[n % drills].push(i);
+    }
+    dealt
+        .into_iter()
+        .map(|mut drill| {
+            drill.sort_unstable();
+            drill.into_iter().map(|i| words[i].clone()).collect()
+        })
+        .collect()
+}
+
 /// Gives a course more to practise: new words and sentences are cut into new
-/// drills (eights and fives), dialogue lines join its conversation (or start
+/// drills (words dealt by `deal`, sentences in fives), dialogue lines join its conversation (or start
 /// one). Anything the course already teaches is skipped and counted.
 pub fn cut_into_drills(
     conn: &mut Conn,
@@ -559,7 +606,14 @@ pub fn cut_into_drills(
         .cloned()
         .collect();
     let first = crate::convert::count(drills_of(conn, "words")?.len() + drills_of(conn, "typing")?.len());
-    for (n, chunk) in fresh.chunks(crate::lessons::WORDS_PER_LESSON).enumerate() {
+    // The courses once shipped with the app are rebuilt as they were cut
+    // then: their frozen fingerprints (starter_retirement.rs) must match.
+    let drills: Vec<Vec<NewWord>> = if origin == "starter" {
+        fresh.chunks(crate::lessons::WORDS_PER_LESSON).map(<[NewWord]>::to_vec).collect()
+    } else {
+        deal(&fresh, crate::lessons::WORDS_PER_LESSON)
+    };
+    for (n, chunk) in drills.iter().enumerate() {
         let preview: Vec<String> = chunk.iter().take(3).map(|w| clean(&w.pl)).collect();
         // For variety, every third batch is typed from memory instead of
         // recognised (both introduce their new words first).
@@ -966,6 +1020,40 @@ mod tests {
         assert_eq!(normalize_pos("noun, masculine"), "n-m");
         assert_eq!(normalize_pos("something odd"), "phr");
         assert_eq!(normalize_pos(""), "");
+    }
+
+    // Spec: CRS-2
+    #[test]
+    fn a_courses_words_are_dealt_so_each_drill_has_its_verbs() {
+        let word = |pl: &str, pos: &str| NewWord { pl: pl.into(), en: pl.into(), pos: pos.into(), ..Default::default() };
+        // As a tutor lists them: the things first, the verbs at the end.
+        let nouns = ["sztanga", "hantle", "mata", "siłownia", "trener", "rower", "basen", "bieżnia", "skakanka", "drążek", "piłka", "ławka"];
+        let verbs = ["biegać", "ćwiczyć", "pływać", "podnosić", "rozciągać się"];
+        let words: Vec<NewWord> = nouns.iter().map(|n| word(n, "n-f")).chain(verbs.iter().map(|v| word(v, "v"))).chain([word("silny", "adj")]).collect();
+        let drills = deal(&words, 8);
+        // 18 words: three drills of six, not 8, 8 and 2.
+        assert_eq!(drills.iter().map(Vec::len).collect::<Vec<_>>(), [6, 6, 6]);
+        for drill in &drills {
+            let verbs = drill.iter().filter(|w| w.pos == "v").count();
+            assert!((1..=2).contains(&verbs), "{drill:?}");
+            // In the order given.
+            let at = |w: &NewWord| words.iter().position(|x| x.pl == w.pl).unwrap();
+            assert!(drill.windows(2).all(|p| at(&p[0]) < at(&p[1])));
+        }
+        assert_eq!(drills.concat().len(), words.len());
+        assert_eq!(deal(&words[..8], 8).len(), 1);
+        assert!(deal(&[], 8).is_empty());
+    }
+
+    // Spec: CRS-21
+    #[test]
+    fn a_course_of_things_alone_is_asked_for_its_verbs() {
+        let word = |pos: &str| NewWord { pl: "x".into(), en: "x".into(), pos: pos.into(), ..Default::default() };
+        let things: Vec<NewWord> = (0..8).map(|_| word("n-m")).collect();
+        assert!(verbs_wanted(&things).unwrap().contains("0 of its 8 words are verbs"));
+        let mut mixed = things.clone();
+        mixed.extend([word("v"), word("v"), word("verb")]);
+        assert_eq!(verbs_wanted(&mixed), None, "3 of 11 is over a quarter");
     }
 }
 

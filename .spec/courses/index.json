@@ -39,7 +39,16 @@
     },
     {
       "id": "CRS-2",
-      "text": "Words given to a course are cut into word drills of at most `drill.words-max`, and sentences into sentence drills of at most `drill.sentences-max`."
+      "text": "Words given to a course are cut into as few word drills of at most `drill.words-max` as hold them, as even in size as they can be, each with its share of the verbs, the nouns and the other words; sentences are cut into sentence drills of at most `drill.sentences-max`.",
+      "version": 2,
+      "history": [
+        {
+          "version": 1,
+          "text": "Words given to a course are cut into word drills of at most `drill.words-max`, and sentences into sentence drills of at most `drill.sentences-max`.",
+          "reason": "Words were cut in the order the tutor listed them, so a theme's nouns filled the first drills, its verbs were left to the last, and what was over made a drill of a word or two.",
+          "date": "2026-12-06"
+        }
+      ]
     },
     {
       "id": "CRS-3",
@@ -162,9 +171,23 @@
     {
       "id": "CRS-20",
       "text": "A course's page that lists a challenge says what one is, in `lesson.challenge-explained`."
+    },
+    {
+      "id": "CRS-21",
+      "text": "A course the tutor makes teaches what is done in its theme as well as what is in it: at least `course.verb-share` of its words are verbs.",
+      "related": [
+        "#CRS-2",
+        "#WPR-8"
+      ]
     }
   ],
   "values": [
+    {
+      "id": "course.verb-share",
+      "type": "number",
+      "value": 0.25,
+      "description": "The least share of a new course's words that are verbs."
+    },
     {
       "id": "drill.words-max",
       "type": "number",
