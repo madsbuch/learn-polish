@@ -3146,6 +3146,27 @@ mod integration {
     }
 
     // Spec: WPR-3, WPR-4, WPR-6
+    // Spec: WPR-10
+    #[test]
+    fn a_words_page_lists_the_sentences_that_use_it_not_ones_that_start_alike() {
+        use crate::schema::{sentences, words};
+        let mut conn = scratch_db("word-sentences");
+        let lesson: LessonId = words::table.select(words::lesson_id).first(&mut conn).unwrap();
+        let word = WordId::new();
+        diesel::insert_into(words::table)
+            .values((words::id.eq(word), words::lesson_id.eq(lesson), words::ord.eq(900), words::pl.eq("stok"), words::en.eq("slope"), words::pos.eq("n")))
+            .execute(&mut conn)
+            .unwrap();
+        for (ord, pl) in [(900, "Festiwal jest w stoczni w Gdańsku."), (901, "Mam zimne ręce i stopy."), (902, "Zabytkowy żuraw stoi na nabrzeżu."), (903, "Jedziemy na nartach ze stoku.")] {
+            diesel::insert_into(sentences::table)
+                .values((sentences::id.eq(SentenceId::new()), sentences::lesson_id.eq(lesson), sentences::ord.eq(ord), sentences::pl.eq(pl), sentences::en.eq("-"), sentences::endings.eq("[]")))
+                .execute(&mut conn)
+                .unwrap();
+        }
+        let listed: Vec<String> = analytics::met_word(&mut conn, word).unwrap().examples.into_iter().map(|e| e.pl).collect();
+        assert_eq!(listed, ["Jedziemy na nartach ze stoku."]);
+    }
+
     #[test]
     fn a_words_page_logs_its_answers_and_leaves_the_schedule_and_xp_alone() {
         use crate::schema::{attempts, reviews, words};

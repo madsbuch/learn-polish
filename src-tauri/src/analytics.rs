@@ -873,16 +873,14 @@ pub fn met_word(conn: &mut Conn, word_id: WordId) -> Result<MetWordDetail> {
         .optional()?
         .and_then(|json| serde_json::from_str(&json).ok())
         .unwrap_or_default();
-    // Course sentences with the word in them (its stem, so "kawę" counts for "kawa").
-    let stem: String = crate::practice::normalize(&info.pl).chars().take(crate::practice::normalize(&info.pl).chars().count().saturating_sub(1).max(3)).collect();
-    if !info.pl.contains(' ') && stem.chars().count() >= 3 {
-        for (pl, en, _) in titles.sentences.values() {
-            if examples.len() >= 5 {
-                break;
-            }
-            if crate::practice::normalize(pl).split(' ').any(|w| w.starts_with(&stem)) && !examples.iter().any(|e| e.pl == *pl) {
-                examples.push(Example { pl: pl.clone(), en: en.clone() });
-            }
+    // Course sentences that use the word, found as an answer's words are.
+    // Spec: WPR-10
+    for (pl, en) in crate::wordlinks::sentences_using(conn, &info.pl, 5)? {
+        if examples.len() >= 5 {
+            break;
+        }
+        if !examples.iter().any(|e| e.pl == pl) {
+            examples.push(Example { pl, en });
         }
     }
     let near = (!info.near.0.is_empty()).then(|| Example { pl: info.near.0.clone(), en: info.near.1.clone() });

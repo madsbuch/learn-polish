@@ -17,7 +17,8 @@
         "#WPR-4",
         "#WPR-5",
         "#WPR-7",
-        "#WPR-8"
+        "#WPR-8",
+        "#WPR-10"
       ]
     }
   ],
@@ -110,6 +111,13 @@
       "related": [
         "#PRIN-4",
         "#WPR-5"
+      ]
+    },
+    {
+      "id": "WPR-10",
+      "text": "A word's page shows sentences that use the word in one of its forms, found as the words of an answer are; a sentence whose word only begins with the same letters is not one.",
+      "related": [
+        "#LOG-3"
       ]
     }
   ],

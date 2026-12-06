@@ -6,8 +6,8 @@
 //! course the song is filed in (its listening lesson's), the words the song
 //! was written from (its origin: "Polish = English"), and every word the
 //! learner has — matched to the sung forms. Polish words change their
-//! endings ("kawę" is "kawa"), so a sung form also matches a word that
-//! shares all but its last letters (see [`same_word`]); the screen then
+//! endings ("kawę" is "kawa"), so a sung form also matches a word whose
+//! stem it starts with (see [`same_word`]); the screen then
 //! shows the dictionary form with the meaning. Nothing is asked of a model
 //! and nothing is written: a word with no meaning offers the tutor instead.
 
@@ -46,17 +46,20 @@ pub fn form_of(token: &str) -> String {
     split_punctuation(token).1.to_lowercase()
 }
 
-/// Whether a sung form is a form of a dictionary word: the same, or sharing
-/// all but the ending — at least three letters, and no more than the last
-/// letter of the shorter left over ("kawę" / "kawa", "mlekiem" / "mleko").
+/// Whether a sung form is a form of a dictionary word: the same, or the
+/// word's stem with an ending of up to three letters added. The stem is the
+/// whole word, less a final vowel or the infinitive's "ć" ("kawę" / "kawa",
+/// "mlekiem" / "mleko", "czytam" / "czytać", "stoku" / "stok"), and at least
+/// three letters: so "stoczni" is not a form of "stok", nor "lato" of "las".
 pub fn same_word(form: &str, base: &str) -> bool {
-    let (f, b): (Vec<char>, Vec<char>) = (form.chars().collect(), base.to_lowercase().chars().collect());
+    let (f, mut b): (Vec<char>, Vec<char>) = (form.chars().collect(), base.to_lowercase().chars().collect());
     if f == b {
         return true;
     }
-    let shared = f.iter().zip(&b).take_while(|(x, y)| x == y).count();
-    let shorter = f.len().min(b.len());
-    shared >= 3 && shared + 1 >= shorter && f.len().abs_diff(b.len()) <= 3
+    if b.last().is_some_and(|c| "aąeęioóuyć".contains(*c)) {
+        b.pop();
+    }
+    b.len() >= 3 && f.starts_with(&b) && f.len() - b.len() <= 3
 }
 
 /// One candidate meaning: (Polish, English, word, from the song's course).
@@ -149,6 +152,11 @@ mod tests {
         assert!(!same_word("kot", "kto"));
         assert!(!same_word("piję", "pić"), "too little in common to be sure");
         assert!(!same_word("lato", "las"));
+        assert!(same_word("stoku", "stok"));
+        assert!(same_word("czytam", "czytać"));
+        assert!(!same_word("stoczni", "stok"), "only the first letters in common");
+        assert!(!same_word("stopy", "stok"));
+        assert!(!same_word("stoi", "stok"));
     }
 
     #[test]
