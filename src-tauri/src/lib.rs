@@ -4101,6 +4101,7 @@ mod integration {
         assert_eq!(songs::songwriter_model(&mut conn).unwrap(), "writer/model");
     }
 
+    // Spec: CRS-22
     #[test]
     fn the_tutor_builds_a_course_that_can_be_practised() {
         let mut conn = scratch_db("course");
@@ -4142,6 +4143,22 @@ mod integration {
         let list = lessons::for_course(&mut conn, course_id).unwrap();
         let formats: Vec<&str> = list.iter().map(|b| b.lesson_type.as_str()).collect();
         assert_eq!(formats, vec!["dialogue", "words", "sentences"]);
+
+        // What it has no lesson of yet comes back to the tutor, with how to
+        // make it; a lesson of that type takes it off the list.
+        let still = |v: &serde_json::Value| -> Vec<String> { v.as_array().unwrap().iter().map(|t| t["type"].as_str().unwrap().to_string()).collect() };
+        assert_eq!(still(&result["still_to_make"]), ["typing", "pictures", "scene", "story", "memory", "gaps", "study", "writing"]);
+        assert!(result["still_to_make"][1]["make_with"].as_str().unwrap().contains("create_picture_lesson"));
+        let memory = tutor::run_tool_for_test(
+            &mut conn,
+            "create_drill_lesson",
+            serde_json::json!({ "title": "Colours to match", "format": "memory", "complexity": "low", "course_id": course_id,
+                "words": [{ "pl": "zielony", "en": "green", "pos": "adj" }, { "pl": "niebieski", "en": "blue", "pos": "adj" }] }),
+        );
+        assert!(memory.get("error").is_none(), "{memory}");
+        let read = tutor::run_tool_for_test(&mut conn, "get_course", serde_json::json!({ "course_id": course_id }));
+        assert!(!still(&read["still_to_make"]).contains(&"memory".to_string()), "{read}");
+        assert!(still(&read["still_to_make"]).contains(&"pictures".to_string()));
         db::delete_setting(&mut conn, "daily_day").unwrap();
         assert!(lessons::overview(&mut conn).unwrap().due.iter().any(|l| l.course_id == Some(course_id)));
         let plan = session::build_lesson(&mut conn, list[1].id).unwrap();

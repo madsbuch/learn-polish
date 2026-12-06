@@ -179,9 +179,35 @@
         "#CRS-2",
         "#WPR-8"
       ]
+    },
+    {
+      "id": "CRS-22",
+      "text": "A course the tutor makes practises in every lesson type of `course.lesson-types`: whenever the tutor makes or reads a course that is not closed, it is told which types the course has no lesson of, and it makes those of a course it has just made at once, from the course's own words, and offers them for an older one.",
+      "related": [
+        "#CRS-10",
+        "#PRIN-4"
+      ]
     }
   ],
   "values": [
+    {
+      "id": "course.lesson-types",
+      "type": "list",
+      "value": [
+        "dialogue",
+        "words",
+        "typing",
+        "pictures",
+        "scene",
+        "story",
+        "memory",
+        "sentences",
+        "gaps",
+        "study",
+        "writing"
+      ],
+      "description": "The lesson types a course the tutor makes has a lesson of: all but listening, which needs a song the learner chooses to pay for."
+    },
     {
       "id": "course.verb-share",
       "type": "number",

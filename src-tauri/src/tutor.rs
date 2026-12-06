@@ -88,10 +88,11 @@ The app:
   to hear the theme, where each line answers or reacts to the one before (the learner is asked \
   what comes next); 15–30 words and 8–12 short sentences; one or two short study lessons on the \
   grammar the dialogue uses; and a writing lesson where the learner plays out the course's \
-  situation. The app orders and varies it. Then mix in other lesson types where the theme \
-  suits them (pictures or a scene for a place full of things, a story, gaps, memory cards), \
-  made with their own tools and the course's course_id: a course should practise in varied \
-  ways, with no set number of each. Afterwards, offer a song — don't make one unasked. \
+  situation. The app orders and varies it. A course practises in every way there is: \
+  create_course answers with still_to_make, the lesson types it has none of yet (pictures, a \
+  scene, a story, memory cards, gaps), each with its tool — make them all in the same turn, \
+  with the course's course_id and its own words (same Polish and English). get_course lists \
+  them too, for an older course: offer to fill them in. Afterwards, offer a song — don't make one unasked. \
   To grow a course, add to it rather than making a new one.
 - Courses are made to be finished: the learner completes one by passing each lesson once, and \
   masters it when every lesson has full mastery points, earned by passing it again — spaced \
@@ -1928,7 +1929,8 @@ fn run_tool_steps(conn: &mut Conn, name: &str, arguments: &str) -> Result<Outcom
             let lessons_made = lessons::for_course(conn, course_id)?.len();
             label.push_str(&format!(" · {lessons_made} lessons"));
             Ok(Outcome::acted(
-                json!({ "created": created, "total_lessons": lessons_made, "study_lessons_made": lessons, "writing": writing, "problems": problems }),
+                // Spec: CRS-22
+                json!({ "created": created, "total_lessons": lessons_made, "study_lessons_made": lessons, "writing": writing, "problems": problems, "still_to_make": still_to_make(conn, course_id)? }),
                 "courseCreated",
                 label,
                 Some(created.course_id),
@@ -2498,6 +2500,9 @@ fn course_detail(conn: &mut Conn, course_id: CourseId) -> Result<Value> {
         .collect();
     let lessons: Vec<Value> = lessons::for_course(conn, course_id)?.iter().map(lesson_json).collect();
     let status = courses::status(conn, course_id)?;
+    // A closed course is never changed: nothing is still to make there.
+    // Spec: CRS-22
+    let to_make = if status.closed_at.is_some() { json!([]) } else { still_to_make(conn, course_id)? };
     Ok(json!({
         "course_id": course.id,
         "title": course.title,
@@ -2508,7 +2513,13 @@ fn course_detail(conn: &mut Conn, course_id: CourseId) -> Result<Value> {
         "sentences": sentences,
         "dialogue": dialogue,
         "lessons": lessons,
+        "still_to_make": to_make,
     }))
+}
+
+/// The lesson types a course lacks, each with how to make it.
+fn still_to_make(conn: &mut Conn, course_id: CourseId) -> Result<Value> {
+    Ok(courses::missing_types(conn, course_id)?.into_iter().map(|(t, how)| json!({ "type": t, "make_with": how })).collect())
 }
 
 fn search(conn: &mut Conn, query: &str) -> Result<Value> {

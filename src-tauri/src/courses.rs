@@ -496,6 +496,34 @@ fn course_sentences_known(conn: &mut Conn, course_id: CourseId) -> Result<HashSe
         .collect())
 }
 
+/// The lesson types a course the tutor makes has one of, each with how the
+/// tutor makes it: what one call to create_course leaves out is made after.
+// Spec: CRS-22
+pub const LESSON_TYPES: &[(&str, &str)] = &[
+    ("dialogue", "add_to_course with dialogue"),
+    ("words", "add_to_course with words"),
+    ("typing", "add_to_course with words (every third batch is typed)"),
+    ("pictures", "create_picture_lesson: 4–10 of its things you can point at, its own words"),
+    ("scene", "create_scene_lesson: a place of its theme and the things in it, its own words"),
+    ("story", "create_story_lesson: built from its words, at its level"),
+    ("memory", "create_drill_lesson with format memory, over 6–8 of its words"),
+    ("sentences", "add_to_course with sentences"),
+    ("gaps", "create_drill_lesson with format gaps, over 4–6 of its sentences"),
+    ("study", "create_study_lesson on the grammar it uses"),
+    ("writing", "create_writing_lesson playing out its situation"),
+];
+
+/// The lesson types of `LESSON_TYPES` a course has none of, in that order.
+// Spec: CRS-22
+pub fn missing_types(conn: &mut Conn, course_id: CourseId) -> Result<Vec<(&'static str, &'static str)>> {
+    let has: Vec<String> = course_lessons::table
+        .inner_join(lessons::table)
+        .filter(course_lessons::course_id.eq(course_id))
+        .select(lessons::lesson_type)
+        .load(conn)?;
+    Ok(LESSON_TYPES.iter().copied().filter(|(t, _)| !has.iter().any(|h| h == t)).collect())
+}
+
 /// The least share of a new course's words that are verbs.
 // Spec: CRS-21
 pub const VERB_SHARE: f64 = 0.25;
