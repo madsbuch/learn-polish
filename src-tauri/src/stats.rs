@@ -252,16 +252,23 @@ struct Counts {
     courses_finished: i64,
 }
 
+/// How many words the ids are, each word once (lexicon.rs).
+fn distinct_words(lexicon: &crate::lexicon::Lexicon, ids: impl IntoIterator<Item = String>) -> i64 {
+    crate::convert::count(ids.into_iter().map(|id| lexicon.head(&id).to_string()).collect::<std::collections::HashSet<_>>().len())
+}
+
 fn counts(conn: &mut Conn, today: i64) -> Result<Counts> {
+    let lexicon = crate::lexicon::Lexicon::load(conn)?;
     let dialogues = lessons::table.filter(lessons::lesson_type.eq("dialogue"));
     Ok(Counts {
-        words_total: words::table.count().get_result(conn)?,
-        words_seen: reviews::table.filter(reviews::kind.eq("word")).count().get_result(conn)?,
-        words_mastered: reviews::table
-            .filter(reviews::kind.eq("word"))
-            .filter(reviews::interval.ge(MASTERY_INTERVAL))
-            .count()
-            .get_result(conn)?,
+        // Each word once, however many lessons teach it.
+        // Spec: LOG-11
+        words_total: distinct_words(&lexicon, words::table.select(words::id).load::<WordId>(conn)?.iter().map(ToString::to_string)),
+        words_seen: distinct_words(&lexicon, reviews::table.filter(reviews::kind.eq("word")).select(reviews::item_id).load::<String>(conn)?),
+        words_mastered: distinct_words(
+            &lexicon,
+            reviews::table.filter(reviews::kind.eq("word")).filter(reviews::interval.ge(MASTERY_INTERVAL)).select(reviews::item_id).load::<String>(conn)?,
+        ),
         sentences_total: sentences::table.count().get_result(conn)?,
         sentences_seen: reviews::table.filter(reviews::kind.eq("sentence")).count().get_result(conn)?,
         dialogues_total: dialogues.count().get_result(conn)?,

@@ -205,9 +205,12 @@ type LinkRow = (AttemptId, i64, String, String, Option<CourseId>, Option<LessonI
 
 /// The appearances of some items (by their links), in a filter's span.
 pub fn appearances_of(conn: &mut Conn, items: &[String], f: &Filter) -> Result<Vec<Appearance>> {
+    // Every copy of a word appears as the word.
+    // Spec: LOG-11
+    let items = crate::lexicon::Lexicon::load(conn)?.all_copies(items);
     let mut query = attempt_items::table
         .inner_join(attempts::table)
-        .filter(attempt_items::item_id.eq_any(items))
+        .filter(attempt_items::item_id.eq_any(&items))
         .select((
             attempts::id,
             attempts::at,
@@ -422,7 +425,8 @@ pub struct WordInContext {
 fn words_from(apps: &[&Appearance], titles: &Titles) -> Vec<WordInContext> {
     let mut by: HashMap<String, (Vec<String>, i64, i64)> = HashMap::new();
     for a in apps {
-        let e = by.entry(a.item.clone()).or_default();
+        // Spec: LOG-11
+        let e = by.entry(titles.lexicon.head(&a.item).to_string()).or_default();
         let form = a.form.to_lowercase();
         if !form.is_empty() && !e.0.contains(&form) {
             e.0.push(form);

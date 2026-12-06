@@ -243,6 +243,8 @@ struct EventRow {
 /// The sets a filter needs, worked out once per page.
 struct Resolved {
     course_lessons: Option<Vec<LessonId>>,
+    /// The item asked about, and every copy of it when it is a word.
+    item_copies: Option<Vec<String>>,
     /// Items found by the search, by topic, by grammar.
     search_items: Option<Vec<String>>,
     topic_items: Option<(Vec<String>, Vec<LessonId>)>,
@@ -259,6 +261,11 @@ fn like(text: &str) -> String {
 fn resolve(conn: &mut Conn, f: &RawFilter) -> Result<Resolved> {
     let course_lessons = match f.course_id {
         Some(c) => Some(analytics::course_lessons_of(conn, c)?),
+        None => None,
+    };
+    // Spec: LOG-11
+    let item_copies = match f.item_id.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        Some(item) => Some(crate::lexicon::Lexicon::load(conn)?.copies(item)),
         None => None,
     };
     let search_items = match f.search.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
@@ -345,6 +352,7 @@ fn resolve(conn: &mut Conn, f: &RawFilter) -> Result<Resolved> {
     }
     Ok(Resolved {
         course_lessons,
+        item_copies,
         search_items,
         topic_items,
         grammar_items,
@@ -375,13 +383,15 @@ fn attempts_query<'a>(f: &'a RawFilter, r: &'a Resolved, before: Option<&Cursor>
     if let Some(lesson) = f.lesson_id {
         q = q.filter(attempts::lesson_id.eq(lesson));
     }
-    if let Some(item) = f.item_id.as_deref().map(str::trim).filter(|s| !s.is_empty()).filter(|_| f.context.is_none()) {
-        let mut links = attempt_items::table.filter(attempt_items::item_id.eq(item)).into_boxed();
+    if let Some(copies) = r.item_copies.as_ref().filter(|_| f.context.is_none()) {
+        // A word's answers are every copy's.
+        // Spec: LOG-11
+        let mut links = attempt_items::table.filter(attempt_items::item_id.eq_any(copies.clone())).into_boxed();
         if let Some(role) = f.role.as_deref().filter(|s| !s.is_empty()) {
             links = links.filter(attempt_items::role.eq(role));
             q = q.filter(attempts::id.eq_any(links.select(attempt_items::attempt_id)));
         } else {
-            q = q.filter(attempts::item_id.eq(item).or(attempts::id.eq_any(links.select(attempt_items::attempt_id))));
+            q = q.filter(attempts::item_id.eq_any(copies.clone()).or(attempts::id.eq_any(links.select(attempt_items::attempt_id))));
         }
     }
     if let Some(items) = &r.search_items {
@@ -447,8 +457,8 @@ fn events_query<'a>(f: &'a RawFilter, r: &'a Resolved, before: Option<&Cursor>) 
     if let Some(lesson) = f.lesson_id {
         q = q.filter(learning_events::lesson_id.eq(lesson));
     }
-    if let Some(item) = f.item_id.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-        q = q.filter(learning_events::item_id.eq(item));
+    if let Some(copies) = &r.item_copies {
+        q = q.filter(learning_events::item_id.eq_any(copies.clone()));
     }
     if let Some(items) = &r.search_items {
         let text = like(f.search.as_deref().unwrap_or_default().trim());

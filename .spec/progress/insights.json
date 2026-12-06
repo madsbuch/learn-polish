@@ -13,7 +13,8 @@
       "requirements": [
         "#LOG-2",
         "#LOG-6",
-        "#LOG-10"
+        "#LOG-10",
+        "#LOG-11"
       ]
     },
     {
@@ -83,6 +84,15 @@
     {
       "id": "LOG-10",
       "text": "A word's statistics can be broken down by context: the course, the role the word had, its grammatical context, the topic and the exercise."
+    },
+    {
+      "id": "LOG-11",
+      "text": "A word is one word wherever it is taught: every lesson's word with the same dictionary form counts as that one word in every statistic, list and count of words, and on its page, with every answer, appearance and event of each of them.",
+      "related": [
+        "#LOG-3",
+        "#LOG-10",
+        "#WPR-1"
+      ]
     }
   ],
   "values": [

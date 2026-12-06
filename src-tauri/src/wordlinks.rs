@@ -271,7 +271,7 @@ pub fn sentences_using(conn: &mut Conn, pl: &str, limit: usize) -> Result<Vec<(S
         return Ok(vec![]);
     }
     let rows: Vec<Row> = words::table.select((words::id, words::pl, words::en, words::lesson_id)).load(conn)?;
-    let ours: Vec<WordId> = rows.iter().filter(|(_, p, ..)| p.to_lowercase() == lower).map(|(id, ..)| *id).collect();
+    let ours: Vec<WordId> = rows.iter().filter(|(_, p, ..)| crate::lexicon::key(p) == lower).map(|(id, ..)| *id).collect();
     // The sentences the tutor's annotation puts the word in: they are worth
     // resolving whatever their forms look like ("psa" for pies).
     let annotated: std::collections::HashSet<SentenceId> = st::table

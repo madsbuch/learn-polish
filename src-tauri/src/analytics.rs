@@ -116,6 +116,12 @@ pub fn load(conn: &mut Conn, f: &Filter) -> Result<Vec<Row>> {
     }
     let mut rows: Vec<Row> = query.load(conn)?;
     rows.reverse();
+    // Every copy of a word answers for the word.
+    // Spec: LOG-11
+    let lexicon = crate::lexicon::Lexicon::load(conn)?;
+    for row in rows.iter_mut().filter(|r| r.item_kind == "word") {
+        row.item_id = lexicon.head(&row.item_id).to_string();
+    }
     Ok(rows)
 }
 
@@ -124,6 +130,8 @@ pub struct Titles {
     pub words: HashMap<String, WordInfo>,
     pub sentences: HashMap<String, (String, String, LessonId)>,
     pub lessons: HashMap<LessonId, String>,
+    /// Which copies of a word are one word.
+    pub lexicon: crate::lexicon::Lexicon,
 }
 
 #[derive(Debug, Clone)]
@@ -138,12 +146,13 @@ pub struct WordInfo {
 
 impl Titles {
     pub fn load(conn: &mut Conn) -> Result<Titles> {
-        let words = words::table
+        let words: HashMap<String, WordInfo> = words::table
             .select((words::id, words::pl, words::en, words::pos, words::image_file_id, words::lesson_id, words::near_pl, words::near_en))
             .load::<(WordId, String, String, String, Option<FileId>, LessonId, String, String)>(conn)?
             .into_iter()
             .map(|(id, pl, en, pos, image, lesson, npl, nen)| (id.to_string(), WordInfo { pl, en, pos, image, lesson, near: (npl, nen) }))
             .collect();
+        let lexicon = crate::lexicon::Lexicon::of(words.iter().map(|(id, w)| (id.clone(), w.pl.clone())));
         let sentences = sentences::table
             .select((sentences::id, sentences::pl, sentences::en, sentences::lesson_id))
             .load::<(SentenceId, String, String, LessonId)>(conn)?
@@ -151,7 +160,7 @@ impl Titles {
             .map(|(id, pl, en, lesson)| (id.to_string(), (pl, en, lesson)))
             .collect();
         let lessons = lessons::table.select((lessons::id, lessons::title)).load::<(LessonId, String)>(conn)?.into_iter().collect();
-        Ok(Titles { words, sentences, lessons })
+        Ok(Titles { words, sentences, lessons, lexicon })
     }
 
     /// The item's Polish and English, or the lesson's title for a card
@@ -366,7 +375,21 @@ struct Tagged {
 
 impl Tagged {
     fn load(conn: &mut Conn) -> Result<Tagged> {
-        Ok(Tagged { of_item: grammar::all_links(conn)? })
+        // A word's tags are every copy's: its answers come under its head.
+        // Spec: LOG-11
+        let lexicon = crate::lexicon::Lexicon::load(conn)?;
+        let mut of_item: HashMap<String, Vec<GrammarTagId>> = HashMap::new();
+        for (item, tags) in grammar::all_links(conn)? {
+            for id in [lexicon.head(&item).to_string(), item.clone()] {
+                let e = of_item.entry(id).or_default();
+                for t in &tags {
+                    if !e.contains(t) {
+                        e.push(*t);
+                    }
+                }
+            }
+        }
+        Ok(Tagged { of_item })
     }
 
     /// The tags an answer counts toward: its item's, and the ones an
@@ -557,10 +580,11 @@ fn met_counts(conn: &mut Conn) -> Result<(i64, i64, i64)> {
 fn met_word_ids(conn: &mut Conn) -> Result<HashSet<String>> {
     let mut ids: HashSet<String> = reviews::table.filter(reviews::kind.eq("word")).select(reviews::item_id).load::<String>(conn)?.into_iter().collect();
     ids.extend(attempts::table.filter(attempts::item_kind.eq("word")).select(attempts::item_id).distinct().load::<String>(conn)?);
-    // Only words still there.
+    // Only words still there, each once, under its head.
+    // Spec: LOG-11
+    let lexicon = crate::lexicon::Lexicon::load(conn)?;
     let existing: HashSet<String> = words::table.select(words::id).load::<WordId>(conn)?.into_iter().map(|w| w.to_string()).collect();
-    ids.retain(|id| existing.contains(id));
-    Ok(ids)
+    Ok(ids.into_iter().filter(|id| existing.contains(id)).map(|id| lexicon.head(&id).to_string()).collect())
 }
 
 // ---------------------------------------------------------------------------
@@ -696,9 +720,9 @@ pub(crate) fn event_label(kind: &str) -> String {
     .to_string()
 }
 
-fn events_of(conn: &mut Conn, item_id: &str, limit: i64) -> Result<Vec<EventView>> {
+fn events_of(conn: &mut Conn, items: &[String], limit: i64) -> Result<Vec<EventView>> {
     Ok(learning_events::table
-        .filter(learning_events::item_id.eq(item_id))
+        .filter(learning_events::item_id.eq_any(items))
         .order(learning_events::at.desc())
         .limit(limit)
         .select((learning_events::at, learning_events::kind, learning_events::details))
@@ -708,16 +732,36 @@ fn events_of(conn: &mut Conn, item_id: &str, limit: i64) -> Result<Vec<EventView
         .collect())
 }
 
-fn review_of(conn: &mut Conn, kind: &str, id: &str) -> Result<Option<ReviewState>> {
-    crate::srs::load(conn, kind, id)
+/// The schedule that says most of how well a word is known: of its copies'
+/// (each lesson schedules its own), the one practised most.
+fn best_review(conn: &mut Conn, kind: &str, ids: &[String]) -> Result<Option<ReviewState>> {
+    let mut best: Option<ReviewState> = None;
+    for id in ids {
+        if let Some(r) = crate::srs::load(conn, kind, id)? {
+            if !best.as_ref().is_some_and(|b| r.reps <= b.reps) {
+                best = Some(r);
+            }
+        }
+    }
+    Ok(best)
 }
 
 pub fn item_history(conn: &mut Conn, item_id: &str) -> Result<ItemHistory> {
-    let item_id = item_id.trim();
     let titles = Titles::load(conn)?;
-    let rows: Vec<Row> = attempts::table.filter(attempts::item_id.eq(item_id)).order(attempts::at.asc()).limit(2000).select(Row::as_select()).load(conn)?;
+    // A word's history is every copy's, under its head.
+    // Spec: LOG-11
+    let item_id = titles.lexicon.head(item_id.trim()).to_string();
+    let item_id = item_id.as_str();
+    let copies = titles.lexicon.copies(item_id);
+    let rows: Vec<Row> = attempts::table.filter(attempts::item_id.eq_any(&copies)).order(attempts::at.asc()).limit(2000).select(Row::as_select()).load(conn)?;
     let (item_kind, pl, en, lesson_id, tags) = if let Some(w) = titles.words.get(item_id) {
-        let tags = grammar::all_links(conn)?.remove(item_id).unwrap_or_default();
+        let mut links = grammar::all_links(conn)?;
+        let mut tags: Vec<GrammarTagId> = Vec::new();
+        for t in copies.iter().filter_map(|c| links.remove(c)).flatten() {
+            if !tags.contains(&t) {
+                tags.push(t);
+            }
+        }
         ("word", w.pl.clone(), w.en.clone(), Some(w.lesson), tags)
     } else if let Some((pl, en, lesson)) = titles.sentences.get(item_id) {
         let tags = grammar::all_links(conn)?.remove(item_id).unwrap_or_default();
@@ -728,7 +772,7 @@ pub fn item_history(conn: &mut Conn, item_id: &str) -> Result<ItemHistory> {
     } else {
         return Err(Error::msg(format!("Nothing in the log about {item_id}.")));
     };
-    let review = review_of(conn, item_kind, item_id)?;
+    let review = best_review(conn, item_kind, &copies)?;
     let results: Vec<bool> = rows.iter().map(Row::right).collect();
     Ok(ItemHistory {
         item_kind: item_kind.into(),
@@ -741,7 +785,7 @@ pub fn item_history(conn: &mut Conn, item_id: &str) -> Result<ItemHistory> {
         wrong: count(results.iter().filter(|r| !**r).count()),
         mistakes: class_counts(rows.iter()),
         history: rows.iter().rev().map(|r| view(r, &titles, true)).collect(),
-        events: events_of(conn, item_id, 200)?,
+        events: events_of(conn, &copies, 200)?,
         grammar: tags.into_iter().filter_map(grammar::by_id).map(TagInfo::from).collect(),
     })
 }
@@ -777,6 +821,8 @@ pub struct MetWord {
 pub fn met_words(conn: &mut Conn) -> Result<Vec<MetWord>> {
     let ids = met_word_ids(conn)?;
     let titles = Titles::load(conn)?;
+    // Every copy's answers and schedule count for its word (its head).
+    // Spec: LOG-11
     let mut results: HashMap<String, (Vec<bool>, i64)> = HashMap::new();
     for (item, correct, at) in attempts::table
         .filter(attempts::item_kind.eq("word"))
@@ -784,16 +830,17 @@ pub fn met_words(conn: &mut Conn) -> Result<Vec<MetWord>> {
         .select((attempts::item_id, attempts::correct, attempts::at))
         .load::<(String, i64, i64)>(conn)?
     {
-        let e = results.entry(item).or_default();
+        let e = results.entry(titles.lexicon.head(&item).to_string()).or_default();
         e.0.push(correct != 0);
         e.1 = at;
     }
-    let reviews: HashMap<String, ReviewState> = reviews::table
-        .filter(reviews::kind.eq("word"))
-        .select((reviews::item_id, ReviewState::as_select()))
-        .load::<(String, ReviewState)>(conn)?
-        .into_iter()
-        .collect();
+    let mut reviews: HashMap<String, ReviewState> = HashMap::new();
+    for (item, review) in reviews::table.filter(reviews::kind.eq("word")).select((reviews::item_id, ReviewState::as_select())).load::<(String, ReviewState)>(conn)? {
+        let head = titles.lexicon.head(&item).to_string();
+        if !reviews.get(&head).is_some_and(|b| review.reps <= b.reps) {
+            reviews.insert(head, review);
+        }
+    }
     let course_titles: HashMap<CourseId, String> = courses::table.select((courses::id, courses::title_en)).load::<(CourseId, String)>(conn)?.into_iter().collect();
     let mut lesson_courses: HashMap<LessonId, Vec<CourseId>> = HashMap::new();
     for (lesson, course) in course_lessons::table.select((course_lessons::lesson_id, course_lessons::course_id)).load::<(LessonId, CourseId)>(conn)? {
@@ -805,21 +852,25 @@ pub fn met_words(conn: &mut Conn) -> Result<Vec<MetWord>> {
             let w = titles.words.get(&id)?;
             let (answers, last) = results.get(&id).cloned().unwrap_or_default();
             let review = reviews.get(&id);
+            let copies: Vec<&WordInfo> = titles.lexicon.copies(&id).iter().filter_map(|c| titles.words.get(c)).collect();
+            let mut courses: Vec<Ref<CourseId>> = Vec::new();
+            for c in copies.iter().filter_map(|w| lesson_courses.get(&w.lesson)).flatten() {
+                if !courses.iter().any(|r| r.id == *c) {
+                    courses.push(Ref { id: *c, title: course_titles.get(c).cloned().unwrap_or_default() });
+                }
+            }
             Some(MetWord {
                 id: WordId::parse(&id).ok()?,
                 pl: w.pl.clone(),
                 en: w.en.clone(),
                 pos: w.pos.clone(),
-                courses: lesson_courses
-                    .get(&w.lesson)
-                    .map(|cs| cs.iter().map(|c| Ref { id: *c, title: course_titles.get(c).cloned().unwrap_or_default() }).collect())
-                    .unwrap_or_default(),
+                courses,
                 strength: strength(review, &answers),
                 attempts: count(answers.len()),
                 wrong: count(answers.iter().filter(|r| !**r).count()),
                 score: trickiness(&answers),
                 last_at: (last > 0).then_some(last),
-                image: w.image,
+                image: copies.iter().find_map(|w| w.image),
             })
         })
         .collect();
@@ -851,8 +902,11 @@ pub struct MetWordDetail {
 
 pub fn met_word(conn: &mut Conn, word_id: WordId) -> Result<MetWordDetail> {
     let id = word_id.to_string();
-    let word = met_words(conn)?.into_iter().find(|w| w.id == word_id);
     let titles = Titles::load(conn)?;
+    // Its page is its word's, whichever copy it was opened from.
+    // Spec: LOG-11
+    let head = titles.lexicon.head(&id).to_string();
+    let word = met_words(conn)?.into_iter().find(|w| w.id.to_string() == head);
     let info = titles.words.get(&id).cloned().ok_or_else(|| Error::msg("That word is gone."))?;
     let word = match word {
         Some(w) => w,
@@ -861,17 +915,20 @@ pub fn met_word(conn: &mut Conn, word_id: WordId) -> Result<MetWordDetail> {
     // Every lesson that teaches the same word (the same Polish), where it
     // is met.
     let mut lessons: Vec<Ref<LessonId>> = Vec::new();
-    for other in titles.words.values().filter(|w| w.pl.to_lowercase() == info.pl.to_lowercase()) {
+    for other in titles.words.values().filter(|w| crate::lexicon::key(&w.pl) == crate::lexicon::key(&info.pl)) {
         if !lessons.iter().any(|l| l.id == other.lesson) {
             lessons.push(Ref { id: other.lesson, title: titles.lessons.get(&other.lesson).cloned().unwrap_or_default() });
         }
     }
+    // Its own examples: the copy's, or another copy's.
+    let copies: Vec<WordId> = titles.lexicon.copies(&id).iter().filter_map(|c| WordId::parse(c).ok()).collect();
     let mut examples: Vec<Example> = word_examples::table
-        .find(word_id)
-        .select(word_examples::examples)
-        .first::<String>(conn)
-        .optional()?
-        .and_then(|json| serde_json::from_str(&json).ok())
+        .filter(word_examples::word_id.eq_any(&copies))
+        .select((word_examples::word_id, word_examples::examples))
+        .load::<(WordId, String)>(conn)?
+        .into_iter()
+        .min_by_key(|(w, _)| (*w != word_id, w.to_string()))
+        .and_then(|(_, json)| serde_json::from_str(&json).ok())
         .unwrap_or_default();
     // Course sentences that use the word, found as an answer's words are.
     // Spec: WPR-10
@@ -908,7 +965,7 @@ fn empty_history(conn: &mut Conn, id: &str, info: &WordInfo) -> Result<ItemHisto
         wrong: 0,
         mistakes: vec![],
         history: vec![],
-        events: events_of(conn, id, 200)?,
+        events: events_of(conn, &[id.to_string()], 200)?,
         grammar: tags.into_iter().filter_map(grammar::by_id).map(TagInfo::from).collect(),
     })
 }

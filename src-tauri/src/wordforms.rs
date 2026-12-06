@@ -48,8 +48,13 @@ struct Stored {
 
 /// A verb's forms, in the order of [`VERB_TABLES`]; None until made.
 pub fn get(conn: &mut Conn, word_id: WordId) -> Result<Option<Vec<Table>>> {
-    let stored: Option<String> = word_forms::table.find(word_id).select(word_forms::forms).first(conn).optional()?;
-    Ok(stored.and_then(|text| serde_json::from_str::<Stored>(&text).ok()).map(|s| s.tables))
+    // A verb's forms, written to any copy of it, are the verb's.
+    // Spec: LOG-11
+    let copies: Vec<WordId> = crate::lexicon::Lexicon::load(conn)?.copies(&word_id.to_string()).iter().filter_map(|c| WordId::parse(c).ok()).collect();
+    let stored: Vec<(WordId, String)> = word_forms::table.filter(word_forms::word_id.eq_any(&copies)).select((word_forms::word_id, word_forms::forms)).load(conn)?;
+    // The copy asked about first, then the oldest.
+    let pick = stored.iter().find(|(id, _)| *id == word_id).or_else(|| stored.iter().min_by_key(|(id, _)| id.to_string()));
+    Ok(pick.and_then(|(_, text)| serde_json::from_str::<Stored>(text).ok()).map(|s| s.tables))
 }
 
 /// Keeps a verb's forms, replacing any it had: only for a verb, only the
