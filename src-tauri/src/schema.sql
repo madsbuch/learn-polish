@@ -361,6 +361,15 @@ CREATE TABLE IF NOT EXISTS placements (
 
 CREATE INDEX IF NOT EXISTS placements_at ON placements(at);
 
+-- A verb's forms (wordforms.rs, schema 23): the tables its page asks to be
+-- written, made by the tutor when the learner asks, as JSON versioned by its
+-- `v`. Keyed by the verb; goes with it.
+CREATE TABLE IF NOT EXISTS word_forms (
+    word_id    TEXT PRIMARY KEY NOT NULL REFERENCES words(id) ON DELETE CASCADE,
+    forms      TEXT    NOT NULL,
+    created_at INTEGER NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS listens_item ON listens(item_id, started_at);
 CREATE INDEX IF NOT EXISTS listens_song ON listens(song_id, started_at);
 CREATE INDEX IF NOT EXISTS listens_day ON listens(day);

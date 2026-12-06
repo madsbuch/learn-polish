@@ -199,6 +199,46 @@ pub fn tools() -> Vec<Tool> {
             }),
         ),
         tool(
+            "set_word_forms",
+            "Writing the forms…",
+            "Give a verb its forms, replacing any it had: the tables its page asks the learner to \
+             write. 'present': ja, ty, on/ona/ono, my, wy, oni/one — for a perfective verb its simple \
+             future instead, in the same table. 'past': ja (m), ja (f), ty (m), ty (f), on, ona, ono, \
+             my (m), my (f), wy (m), wy (f), oni, one. Each form with its person as written here and \
+             its English meaning (\"I can\", \"she could\"). Only for a word of part of speech v; its \
+             id from get_course, search_vocabulary or the conversation.",
+            json!({
+                "type": "object",
+                "properties": {
+                    "word_id": { "type": "string", "pattern": "^wd_[0-7][0-9a-hjkmnp-tv-z]{25}$" },
+                    "tables": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "name": { "type": "string", "enum": crate::wordforms::VERB_TABLES },
+                                "forms": {
+                                    "type": "array",
+                                    "maxItems": crate::wordforms::MAX_FORMS,
+                                    "items": {
+                                        "type": "object",
+                                        "properties": {
+                                            "person": { "type": "string" },
+                                            "en": { "type": "string" },
+                                            "form": { "type": "string" }
+                                        },
+                                        "required": ["person", "en", "form"]
+                                    }
+                                }
+                            },
+                            "required": ["name", "forms"]
+                        }
+                    }
+                },
+                "required": ["word_id", "tables"]
+            }),
+        ),
+        tool(
             "annotate_sentences",
             "Annotating the sentences…",
             "Annotate existing sentences word by word (replacing any annotation they had): one token \
@@ -342,6 +382,12 @@ struct CompareArgs {
 #[derive(Debug, Deserialize)]
 struct TagArgs {
     items: Vec<crate::grammar::TagItem>,
+}
+
+#[derive(Debug, Deserialize)]
+struct FormsArgs {
+    word_id: WordId,
+    tables: Vec<crate::wordforms::Table>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -684,6 +730,11 @@ pub fn run(conn: &mut Conn, name: &str, arguments: &str) -> Option<Result<Value>
             let args: TopicArgs = parse(arguments)?;
             let (words, sentences, lessons) = crate::topics::tag_items(conn, &args.items)?;
             Ok(json!({ "tagged_words": words, "tagged_sentences": sentences, "tagged_lessons": lessons, "still_untagged": crate::topics::untagged_count(conn)? }))
+        })(),
+        "set_word_forms" => (|| {
+            let args: FormsArgs = parse(arguments)?;
+            let n = crate::wordforms::set(conn, args.word_id, args.tables)?;
+            Ok(json!({ "word_id": args.word_id, "forms": n }))
         })(),
         "annotate_sentences" => (|| {
             let args: AnnotateArgs = parse(arguments)?;

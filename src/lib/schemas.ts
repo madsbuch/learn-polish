@@ -2555,6 +2555,13 @@ export const WordAnsweredSchema = z.object({
 });
 export type WordAnswered = z.infer<typeof WordAnsweredSchema>;
 
+/** A verb's table of forms (wordforms.rs): each form with its person and meaning. */
+export const WordFormTableSchema = z.object({
+  name: z.string(),
+  forms: z.array(z.object({ person: z.string(), en: z.string(), form: z.string() })),
+});
+export type WordFormTable = z.infer<typeof WordFormTableSchema>;
+
 // ------------------------------------------------------------ the screens' own
 
 /** The filters a raw-log page opens with (a drill-down presets some), as an address carries them. */

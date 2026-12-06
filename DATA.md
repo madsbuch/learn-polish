@@ -86,6 +86,11 @@ change to the schema follows these.
   it, never changed; no foreign keys. A milestone is worked out from the
   reports before it at the time and kept in the report. The interview's
   answers go to `attempts` with source `placement`, and are not practice.
+- **A verb's forms** (`word_forms`, schema 23): keyed by the verb, its
+  tables (`wordforms::VERB_TABLES`) as JSON versioned by `v`, each form with
+  its person, meaning and spelling. Made by the tutor (`set_word_forms`) when
+  the learner asks on the verb's page, replaced if asked again; deleted with
+  the verb.
 - **No ids inside stored text** unless they are TypeIDs: JSON in a column
   (a tutor message's actions, a song's origin, the day's list) holds TypeIDs
   only, never positions or integers.

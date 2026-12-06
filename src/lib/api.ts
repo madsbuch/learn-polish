@@ -49,6 +49,7 @@ import {
   ComparisonSchema,
   GameAnsweredSchema,
   WordAnsweredSchema,
+  WordFormTableSchema,
   HardItemSchema,
   ItemHistorySchema,
   MetWordDetailSchema,
@@ -308,11 +309,16 @@ export const api = {
   /** An answer on a word's page: graded and logged (a copy only graded), no review and no XP (wordpage.rs). */
   wordPracticeAnswer: (answer: {
     wordId: WordId;
-    mode: "copy" | "type" | "dictation" | "say";
+    mode: "copy" | "type" | "dictation" | "say" | "form" | "form-copy";
     given: string;
+    /** A form: its table and row. */
+    table?: number;
+    row?: number;
     run?: string;
     signals?: AnswerSignals;
   }) => call(WordAnsweredSchema, "word_practice_answer", { answer }),
+  /** A verb's forms; null until the tutor has written them. */
+  wordForms: (wordId: WordId) => call(z.array(WordFormTableSchema).nullable(), "word_forms", { wordId }),
   /** A page of the raw learning log, newest first, after `before`. */
   rawLog: (filter: RawFilter, before: RawCursor | null, limit = 50) =>
     call(RawPageSchema, "learning_raw_log", { filter, before, limit }),

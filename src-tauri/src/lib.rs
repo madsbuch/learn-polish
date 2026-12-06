@@ -72,6 +72,7 @@ mod contexts;
 mod frequency;
 mod placement;
 mod wordpage;
+mod wordforms;
 
 
 use tauri::{Emitter, Manager};
@@ -232,6 +233,7 @@ pub fn run() {
             learnlog::learning_log,
             games::quick_game_answer,
             wordpage::word_practice_answer,
+            wordforms::word_forms,
             analytics::analytics_overview,
             analytics::analytics_hard,
             analytics::analytics_mistakes,
@@ -3156,7 +3158,7 @@ mod integration {
         let reviews_of = |conn: &mut Conn| reviews::table.select((reviews::item_id, reviews::due_day, reviews::reps)).load::<(String, i64, i64)>(conn).unwrap();
         let (before, xp) = (reviews_of(&mut conn), stats::total_xp(&mut conn).unwrap());
         let ask = |conn: &mut Conn, mode: &str, given: &str| {
-            crate::wordpage::answer(conn, crate::wordpage::WordAnswer { word_id: id, mode: mode.into(), given: given.into(), run: String::new(), signals: None })
+            crate::wordpage::answer(conn, crate::wordpage::WordAnswer { word_id: id, mode: mode.into(), given: given.into(), run: String::new(), signals: None, table: None, row: None })
         };
         // Typed as a typing card is: the right word, one letter off, another word.
         assert!(ask(&mut conn, "type", "Kawa").unwrap().correct);
@@ -3184,6 +3186,58 @@ mod integration {
         assert!(logged.iter().all(|(_, _, d, _)| !d.is_empty()));
         assert_eq!(reviews_of(&mut conn), before);
         assert_eq!(stats::total_xp(&mut conn).unwrap(), xp);
+    }
+
+    // Spec: WPR-6, WPR-8, WPR-9
+    #[test]
+    fn a_verb_is_given_its_forms_and_a_repeat_on_its_page_is_not_logged() {
+        use crate::schema::{attempts, words};
+        let mut conn = scratch_db("word-forms");
+        let verb: WordId = words::table.filter(words::pos.eq("v")).select(words::id).first(&mut conn).unwrap();
+        let noun: WordId = words::table.filter(words::pl.eq("kawa")).select(words::id).first(&mut conn).unwrap();
+        assert_eq!(crate::wordforms::get(&mut conn, verb).unwrap(), None);
+        let person = |p: &str, en: &str, f: &str| serde_json::json!({ "person": p, "en": en, "form": f });
+        let tables = serde_json::json!([
+            { "name": "present", "forms": [person("ja", "I can", "mogę"), person("ty", "you can", "możesz")] },
+            { "name": "past", "forms": [person("ja (m)", "I could", "mogłem"), person("ja (f)", "I could", "mogłam")] },
+        ]);
+        // Only a verb, and only the page's tables, each filled in.
+        assert!(tutor::run_tool_for_test(&mut conn, "set_word_forms", serde_json::json!({ "word_id": noun.to_string(), "tables": tables })).get("error").is_some());
+        assert!(tutor::run_tool_for_test(&mut conn, "set_word_forms", serde_json::json!({ "word_id": verb.to_string(), "tables": [tables[0]] })).get("error").is_some());
+        assert!(tutor::run_tool_for_test(&mut conn, "set_word_forms", serde_json::json!({ "word_id": verb.to_string(), "tables": [tables[0], { "name": "past", "forms": [person("ja", "I", "")] }] })).get("error").is_some());
+        let set = tutor::run_tool_for_test(&mut conn, "set_word_forms", serde_json::json!({ "word_id": verb.to_string(), "tables": tables }));
+        assert_eq!(set["forms"], 4, "{set}");
+        assert!(set["_action"]["label"].as_str().unwrap().starts_with("Wrote the verb's forms"));
+        let kept = crate::wordforms::get(&mut conn, verb).unwrap().unwrap();
+        assert_eq!((kept[0].name.as_str(), kept[1].forms[1].form.as_str()), ("present", "mogłam"));
+
+        let ask = |conn: &mut Conn, mode: &str, row: usize, given: &str| {
+            crate::wordpage::answer(conn, crate::wordpage::WordAnswer {
+                word_id: verb, mode: mode.into(), given: given.into(), run: "visit".into(), signals: None, table: Some(0), row: Some(row),
+            })
+        };
+        let logged = |conn: &mut Conn| attempts::table.filter(attempts::item_id.eq(verb.to_string())).select((attempts::exercise, attempts::expected, attempts::prompt)).load::<(String, String, String)>(conn).unwrap();
+        // A form from memory is checked against the kept form, and logged once a visit.
+        let first = ask(&mut conn, "form", 1, "mozesz").unwrap();
+        assert!(first.correct && first.expected == "możesz");
+        assert!(ask(&mut conn, "form", 1, "możesz").unwrap().correct);
+        assert!(!ask(&mut conn, "form", 0, "możesz").unwrap().correct);
+        assert!(ask(&mut conn, "form-copy", 0, "mogę").unwrap().correct);
+        assert!(ask(&mut conn, "form", 9, "mogę").is_err());
+        assert_eq!(
+            logged(&mut conn),
+            [("word:form".to_string(), "możesz".to_string(), "ty — you can".to_string()), ("word:form".into(), "mogę".into(), "ja — I can".into())]
+        );
+        // The word itself: once a visit from memory, whichever way; a new visit logs again.
+        let (pl,): (String,) = words::table.find(verb).select((words::pl,)).first(&mut conn).unwrap();
+        let word = |conn: &mut Conn, mode: &str, run: &str| {
+            crate::wordpage::answer(conn, crate::wordpage::WordAnswer { word_id: verb, mode: mode.into(), given: pl.clone(), run: run.into(), signals: None, table: None, row: None }).unwrap()
+        };
+        word(&mut conn, "type", "visit");
+        word(&mut conn, "dictation", "visit");
+        word(&mut conn, "type", "visit");
+        word(&mut conn, "type", "next visit");
+        assert_eq!(logged(&mut conn).iter().filter(|(e, _, _)| e != "word:form").count(), 2);
     }
 
     #[test]
@@ -4734,8 +4788,15 @@ INSERT INTO files (id, kind, name, mime, size, sha256, bytes, created_at) VALUES
         }).unwrap());
         let kawa: WordId = crate::schema::words::table.filter(crate::schema::words::pl.eq("kawa")).select(crate::schema::words::id).first(&mut conn).unwrap();
         write("WordAnswered", &crate::wordpage::answer(&mut conn, crate::wordpage::WordAnswer {
-            word_id: kawa, mode: "say".into(), given: "kawa".into(), run: String::new(), signals: None,
+            word_id: kawa, mode: "say".into(), given: "kawa".into(), run: String::new(), signals: None, table: None, row: None,
         }).unwrap());
+        let verb: WordId = crate::schema::words::table.filter(crate::schema::words::pos.eq("v")).select(crate::schema::words::id).first(&mut conn).unwrap();
+        let person = |p: &str, en: &str, f: &str| crate::wordforms::Form { person: p.into(), en: en.into(), form: f.into() };
+        crate::wordforms::set(&mut conn, verb, vec![
+            crate::wordforms::Table { name: "present".into(), forms: vec![person("ja", "I can", "mogę")] },
+            crate::wordforms::Table { name: "past".into(), forms: vec![person("ja (m)", "I could", "mogłem")] },
+        ]).unwrap();
+        write("WordFormTable.list", &crate::wordforms::get(&mut conn, verb).unwrap().unwrap());
         // The learning log's pages, on what this test answered.
         let all_time = crate::analytics::Filter::default();
         write("Overview", &crate::analytics::overview(&mut conn, &all_time).unwrap());

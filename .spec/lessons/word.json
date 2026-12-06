@@ -15,7 +15,9 @@
         "#WPR-2",
         "#WPR-3",
         "#WPR-4",
-        "#WPR-5"
+        "#WPR-5",
+        "#WPR-7",
+        "#WPR-8"
       ]
     }
   ],
@@ -65,21 +67,61 @@
     },
     {
       "id": "WPR-6",
-      "text": "An answer on a word's page is written to the learning log as practice on the word's page, except a copy, which recalls nothing; like a game, none moves a check-in or pays XP, because an answer the learner can look up a tap away is not recall.",
+      "text": "An answer on a word's page is written to the learning log as practice on the word's page when it is said aloud, or when it is the first answer from memory to that word or form on this visit to the page; a copy or a repeat recalls nothing and is only checked. None moves a check-in or pays XP, because the answer is a tap away.",
       "related": [
         "#GAME-5",
         "#LOG-1",
         "#PRIN-7"
       ],
-      "version": 2,
+      "version": 3,
       "history": [
         {
           "version": 1,
           "text": "An answer on a word's page is written to the learning log as practice on the word's page; like a game, it moves no check-in and pays no XP, because an answer the learner can look up a tap away is not recall.",
           "reason": "A copied word was in view, so it says nothing about what the learner knows and would skew the word's answers.",
           "date": "2026-12-05"
+        },
+        {
+          "version": 2,
+          "text": "An answer on a word's page is written to the learning log as practice on the word's page, except a copy, which recalls nothing; like a game, none moves a check-in or pays XP, because an answer the learner can look up a tap away is not recall.",
+          "reason": "Writing a word five times in a row is the point of the page now, and every go after the first has just seen the answer: only the first is recall, and counting the rest would hide that the word is hard.",
+          "date": "2026-12-06"
         }
       ]
+    },
+    {
+      "id": "WPR-7",
+      "text": "Writing on a word's page goes straight on: an answer sent from the keyboard is checked, and the next go starts at once in an empty box that keeps the keyboard up, with the last answer's check and the round's count above it, all in view above the keyboard.",
+      "related": [
+        "#WPR-3"
+      ]
+    },
+    {
+      "id": "WPR-8",
+      "text": "A verb's page asks its forms to be written, one after another, each from what it is (its person, or which form) and its meaning, with the forms in view or hidden, and checks each as a typing card does; the tables it asks are `forms.verb-tables`.",
+      "related": [
+        "#WPR-3",
+        "#DRILL-3"
+      ]
+    },
+    {
+      "id": "WPR-9",
+      "text": "A verb's forms are kept with the verb once made. Until they are, its page offers a button that asks the tutor for them in the word's conversation, which the tutor answers by writing them to the verb; the button then goes.",
+      "related": [
+        "#PRIN-4",
+        "#WPR-5"
+      ]
+    }
+  ],
+  "values": [
+    {
+      "id": "forms.verb-tables",
+      "type": "list",
+      "value": [
+        "present",
+        "past"
+      ],
+      "description": "The tables of a verb's forms its page asks: the present (the future, for a perfective verb) and the past, each by person, the past also by gender."
     }
   ]
 }

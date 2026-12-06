@@ -10,7 +10,7 @@ import {
   Card,
   ChoiceRow,
   Choice,
-  Field,
+  Inline,
   List,
   ListItem,
   Loading,
@@ -18,13 +18,14 @@ import {
   Section,
   Segmented,
   Stack,
+  Switch,
   Text,
 } from "../design";
 import { api, errorMessage } from "../lib/api";
 import { fileUrl } from "../lib/files";
 import { hapticAlmost, hapticRight, hapticWrong } from "../lib/haptics";
 import { playAlmost, playCorrect, playWrong } from "../lib/sounds";
-import type { LessonId, MetWordDetail, WordAnswered, WordId } from "../lib/schemas";
+import type { LessonId, MetWordDetail, WordAnswered, WordFormTable, WordId } from "../lib/schemas";
 
 /*
  * A word's own page (lessons/word.json): one word, practised as often as
@@ -34,7 +35,7 @@ import type { LessonId, MetWordDetail, WordAnswered, WordId } from "../lib/schem
  */
 
 type Part = "hear" | "write" | "say" | "talk";
-type From = "copy" | "meaning" | "hearing";
+type From = "copy" | "meaning" | "hearing" | "forms";
 
 const PARTS: { value: Part; label: string }[] = [
   { value: "hear", label: "Hear" },
@@ -74,6 +75,26 @@ export function WordPractice({
   // Spec: WPR-5
   const talk = useWordTalk({ itemKind: "word", itemId: wordId, title: word?.pl ?? "" }, part === "talk" && !!word);
 
+  const verb = word?.pos === "v";
+  /** A verb's forms: null until the tutor has written them. */
+  const [forms, setForms] = useState<WordFormTable[] | null>(null);
+  // Loaded again whenever the tutor finishes a reply: it may have written them.
+  useEffect(() => {
+    if (!verb) return;
+    api
+      .wordForms(wordId)
+      .then(setForms)
+      .catch((cause) => setError(errorMessage(cause)));
+  }, [wordId, verb, talk.job.finished]);
+  /** Something to send in the word's conversation once it is open. */
+  const [ask, setAsk] = useState<string | null>(null);
+  useEffect(() => {
+    if (ask === null || !talk.ready || talk.job.working) return;
+    setAsk(null);
+    void talk.send(ask);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ask, talk.ready, talk.job.working]);
+
   if (!detail || !word) {
     return (
       <Screen title="Word" onBack={onBack} nav={false}>
@@ -94,16 +115,32 @@ export function WordPractice({
       docked
       info={
         <p>
-          Practise this word as often as you like. Your answers here show in Progress, but they don't move its
-          check-ins or pay XP: the answer is a tap away, so it isn't recall yet. The conversation is the word's own, the
-          same one you reach from a drill, and it is kept in the Tutor tab under Words.
+          Practise this word as often as you like: write it, send, and write it again. The first time you write it
+          from memory on a visit shows in Progress; copies and the goes after it are only checked, since the answer
+          was just in view. Nothing here moves its check-ins or pays XP. A verb's forms are written by the tutor
+          when you ask. The conversation is the word's own, the same one you reach from a drill, and it is kept in
+          the Tutor tab under Words.
         </p>
       }
       footer={part === "talk" ? <WordTalkComposer talk={talk} /> : undefined}
     >
-      <Segmented value={part} options={PARTS} onChange={setPart} />
+      <div className="word-parts">
+        <Segmented value={part} options={PARTS} onChange={setPart} />
+      </div>
       {part === "hear" ? <Hear detail={detail} onOpenLesson={onOpenLesson} onOpenAnswers={onOpenAnswers} /> : null}
-      {part === "write" ? <Write wordId={wordId} detail={detail} run={run.current} onHiding={setHiding} /> : null}
+      {part === "write" ? (
+        <Write
+          wordId={wordId}
+          detail={detail}
+          run={run.current}
+          forms={verb ? forms : undefined}
+          onAskForms={() => {
+            setAsk(formsAsk(word.pl, wordId));
+            setPart("talk");
+          }}
+          onHiding={setHiding}
+        />
+      ) : null}
       {part === "say" ? <Say wordId={wordId} pl={word.pl} en={word.en} run={run.current} /> : null}
       {part === "talk" ? <WordTalkMessages talk={talk} /> : null}
     </Screen>
@@ -171,57 +208,104 @@ function Hear({
   );
 }
 
-/** Says the word as a round starts, with buttons to hear it again. */
+/** Says the word as a go starts, with buttons to hear it again. */
 function HearPrompt({ pl, round }: { pl: string; round: number }) {
   useSayOnce(pl, "", `${pl}-${round}`);
   return <ListenButtons text={pl} />;
 }
 
-// Spec: WPR-3
+/** A table's name as shown: "present" → "Present". */
+function tableName(name: string): string {
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
+/** The ask that has the tutor write a verb's forms, in the word's conversation. */
+export function formsAsk(pl: string, wordId: WordId): string {
+  return `Write the forms of “${pl}” (${wordId}) with set_word_forms, so I can practise writing them on its page. Change nothing else.`;
+}
+
+// Spec: WPR-3, WPR-7, WPR-8
 function Write({
   wordId,
   detail,
   run,
+  forms,
+  onAskForms,
   onHiding,
 }: {
   wordId: WordId;
   detail: MetWordDetail;
   run: string;
+  /** A verb's forms: null until made; undefined for a word that is not a verb. */
+  forms: WordFormTable[] | null | undefined;
+  onAskForms: () => void;
   onHiding: (hiding: boolean) => void;
 }) {
   const word = detail.word;
   // Copying first: a word is often still being learnt to spell.
   const [from, setFrom] = useState<From>("copy");
   const [typed, setTyped] = useState("");
-  const [result, setResult] = useState<WordAnswered | null>(null);
+  /** The last go, shown above the box while the next is written. */
+  const [last, setLast] = useState<{ result: WordAnswered; person: string | null } | null>(null);
+  /** This round's goes, right or not. */
+  const [goes, setGoes] = useState<boolean[]>([]);
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** Bumped for each go from hearing it, which says the word again. */
   const [round, setRound] = useState(0);
-  const [tally, setTally] = useState({ right: 0, tries: 0 });
+  const [table, setTable] = useState(0);
+  const [row, setRow] = useState(0);
+  const [showForms, setShowForms] = useState(true);
   const input = useRef<HTMLInputElement>(null);
 
+  const memory = from === "meaning" || from === "hearing" || (from === "forms" && !showForms);
+  // The last go's check shows the answer until the next one is begun.
+  const revealing = last !== null && typed === "";
   useEffect(() => {
-    onHiding(from !== "copy" && result === null);
+    onHiding((from === "meaning" || from === "hearing") && !revealing);
     return () => onHiding(false);
-  }, [from, result, onHiding]);
+  }, [from, revealing, onHiding]);
+
+  const rows = forms?.[table]?.forms ?? [];
+  const asked = from === "forms" ? rows[row] : undefined;
+
+  function restart(next: From, nextTable = table) {
+    setFrom(next);
+    setTable(nextTable);
+    setTyped("");
+    setLast(null);
+    setGoes([]);
+    setRow(0);
+    setRound((r) => r + 1);
+    window.setTimeout(() => input.current?.focus(), 0);
+  }
 
   async function check() {
-    if (checking || result || typed.trim() === "") return;
+    const given = typed.trim();
+    if (checking || given === "" || (from === "forms" && !asked)) return;
     setChecking(true);
     setError(null);
     try {
-      const answer = await api.wordPracticeAnswer({
+      const mode =
+        from === "copy" ? "copy" : from === "meaning" ? "type" : from === "hearing" ? "dictation" : showForms ? "form-copy" : "form";
+      const result = await api.wordPracticeAnswer({
         wordId,
-        mode: from === "copy" ? "copy" : from === "meaning" ? "type" : "dictation",
-        given: typed,
+        mode,
+        given,
         run,
+        ...(from === "forms" ? { table, row } : {}),
       });
-      setResult(answer);
-      setTally((t) => ({ right: t.right + (answer.correct ? 1 : 0), tries: t.tries + 1 }));
-      if (answer.correct) {
+      // Straight on to the next go: the box empties and keeps the keyboard.
+      // Spec: WPR-7
+      setLast({ result, person: asked ? asked.person : null });
+      setGoes((all) => [...all, result.correct]);
+      setTyped("");
+      if (from === "forms") setRow((r) => (r + 1) % Math.max(rows.length, 1));
+      if (from === "hearing") setRound((r) => r + 1);
+      if (result.correct) {
         playCorrect();
         hapticRight();
-      } else if (answer.almost) {
+      } else if (result.almost) {
         playAlmost();
         hapticAlmost();
       } else {
@@ -232,102 +316,180 @@ function Write({
       setError(errorMessage(cause));
     } finally {
       setChecking(false);
+      input.current?.focus();
     }
   }
 
-  function again(next: From = from) {
-    setFrom(next);
-    setTyped("");
-    setResult(null);
-    setRound((r) => r + 1);
-    window.setTimeout(() => input.current?.focus(), 0);
-  }
-
+  const right = goes.filter(Boolean).length;
+  const needForms = from === "forms" && !forms;
   return (
-    <>
-      <ChoiceRow>
-        <Choice selected={from === "copy"} onClick={() => again("copy")}>
-          Copy it
-        </Choice>
-        <Choice selected={from === "meaning"} onClick={() => again("meaning")}>
-          From its meaning
-        </Choice>
-        <Choice selected={from === "hearing"} onClick={() => again("hearing")}>
-          From hearing it
-        </Choice>
-      </ChoiceRow>
-      <div className="prompt-card">
+    <div className="word-write">
+      <div className="word-write__modes">
+        <ChoiceRow>
+          <Choice selected={from === "copy"} onClick={() => restart("copy")}>
+            Copy it
+          </Choice>
+          <Choice selected={from === "meaning"} onClick={() => restart("meaning")}>
+            From its meaning
+          </Choice>
+          <Choice selected={from === "hearing"} onClick={() => restart("hearing")}>
+            From hearing it
+          </Choice>
+          {forms !== undefined ? (
+            <Choice selected={from === "forms"} onClick={() => restart("forms")}>
+              Its forms
+            </Choice>
+          ) : null}
+        </ChoiceRow>
+      </div>
+      <div className="prompt-card word-write__prompt">
         {from === "copy" ? (
           <>
-            <Text variant="display" tone="polish" selectable>
-              {word.pl}
-            </Text>
+            <Inline gap={2} justify="center">
+              <Text variant="display" tone="polish" selectable>
+                {word.pl}
+              </Text>
+              <SpeakButton text={word.pl} size="sm" />
+            </Inline>
             <Text variant="caption" tone="faint">
               {word.en}
             </Text>
-            <SpeakButton text={word.pl} size="sm" />
           </>
         ) : from === "meaning" ? (
-          <Text variant="display">{word.en}</Text>
-        ) : (
+          <Text variant="headline">{word.en}</Text>
+        ) : from === "hearing" ? (
           <HearPrompt pl={word.pl} round={round} />
+        ) : needForms ? (
+          // Spec: WPR-9
+          <Stack gap={3} align="center">
+            <Text tone="dim" align="center">
+              Its forms aren't written yet. The tutor can write them, by person, in this word's conversation.
+            </Text>
+            <Button variant="primary" onClick={onAskForms}>
+              Ask the tutor for its forms
+            </Button>
+          </Stack>
+        ) : (
+          <FormsTable
+            tables={forms ?? []}
+            table={table}
+            row={row}
+            show={showForms}
+            onTable={(t) => restart("forms", t)}
+          />
         )}
       </div>
-      <Field
-        label="Your answer"
-        hint={
-          from === "copy"
-            ? "Copy it letter for letter, Polish letters too: a missing one is marked."
-            : 'Polish letters are optional — "czesc" counts as "cześć".'
-        }
-      >
-        <input
-          ref={input}
-          value={typed}
-          placeholder="Type here"
-          autoCapitalize="none"
-          autoCorrect="off"
-          spellCheck={false}
-          disabled={result !== null}
-          onChange={(event) => setTyped(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key !== "Enter") return;
-            event.preventDefault();
-            if (result) again();
-            else void check();
-          }}
-        />
-      </Field>
-      {error ? <Banner tone="error">{error}</Banner> : null}
-      {result ? (
-        <div className="verdict pop" data-correct={result.correct} data-almost={result.almost || undefined}>
-          <Text weight="bold">{result.correct ? "Dobrze! ✓" : result.almost ? "Almost!" : "Not quite"}</Text>
-          <Text variant="headline" tone="polish" selectable>
-            {result.expected}
-          </Text>
-          <Text variant="small" tone="dim" selectable>
-            {word.en}
-          </Text>
-          {!result.correct || result.words.some((w) => w.status === "accents") ? (
-            <DictationDiff words={result.words} />
+      {needForms ? null : (
+        <>
+          {from === "forms" ? (
+            <div className="word-write__show">
+              <Text variant="small" tone="dim">
+                Show the forms
+              </Text>
+              <Switch label="Show the forms" checked={showForms} onChange={(on) => setShowForms(on)} />
+            </div>
           ) : null}
+          {last ? (
+            <div
+              key={goes.length}
+              className="word-write__last"
+              data-correct={last.result.correct}
+              data-almost={last.result.almost || undefined}
+            >
+              {memory && !revealing ? (
+                <Text variant="small" weight="bold">
+                  {last.result.correct ? "Right ✓" : last.result.almost ? "Almost" : "Not quite"}
+                </Text>
+              ) : (
+                <Inline gap={2} wrap>
+                  {last.person ? (
+                    <Text variant="small" tone="dim">
+                      {last.person}
+                    </Text>
+                  ) : null}
+                  <DictationDiff words={last.result.words} label={`${last.result.expected}, as written`} />
+                </Inline>
+              )}
+              <Text variant="caption" tone="faint">
+                {right} of {goes.length} right
+              </Text>
+            </div>
+          ) : null}
+          {error ? <Banner tone="error">{error}</Banner> : null}
+          <input
+            ref={input}
+            className="word-write__input"
+            aria-label="Your answer"
+            value={typed}
+            placeholder={asked ? `${asked.person} — ${asked.en}` : "Type it, then send"}
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            enterKeyHint="send"
+            onChange={(event) => setTyped(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key !== "Enter") return;
+              event.preventDefault();
+              void check();
+            }}
+          />
+          <Text variant="caption" tone="faint">
+            {from === "copy" || (from === "forms" && showForms)
+              ? "Copy it letter for letter, Polish letters too: a missing one is marked."
+              : 'Polish letters are optional — "czesc" counts as "cześć".'}
+          </Text>
+          <Button variant="primary" size="lg" wide disabled={checking || typed.trim() === ""} onClick={() => void check()}>
+            Check
+          </Button>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** A verb's forms, one table at a time: the one being asked is marked, and each form shows when `show`. */
+function FormsTable({
+  tables,
+  table,
+  row,
+  show,
+  onTable,
+}: {
+  tables: WordFormTable[];
+  table: number;
+  row: number;
+  show: boolean;
+  onTable: (table: number) => void;
+}) {
+  return (
+    <Stack gap={3}>
+      {tables.length > 1 ? (
+        <div className="word-forms__tables">
+          <ChoiceRow>
+          {tables.map((t, i) => (
+            <Choice key={t.name} selected={i === table} onClick={() => onTable(i)}>
+                {tableName(t.name)}
+              </Choice>
+            ))}
+          </ChoiceRow>
         </div>
       ) : null}
-      {result ? (
-        <Button variant="primary" size="lg" wide onClick={() => again()}>
-          Write it again
-        </Button>
-      ) : (
-        <Button variant="primary" size="lg" wide disabled={checking || typed.trim() === ""} onClick={() => void check()}>
-          Check
-        </Button>
-      )}
-      {tally.tries > 0 ? (
-        <Text variant="caption" tone="faint" align="center" as="div">
-          {tally.right} of {tally.tries} right this time
-        </Text>
-      ) : null}
-    </>
+      <div className="word-forms">
+        {(tables[table]?.forms ?? []).map((form, i) => (
+          <div key={`${form.person}-${i}`} className="word-forms__row" data-current={i === row || undefined}>
+            <Text variant="small" tone="dim">
+              {form.person}
+            </Text>
+            <Text weight="bold" tone="polish" selectable={show}>
+              {show ? form.form : "· · ·"}
+            </Text>
+            <Text variant="caption" tone="faint">
+              {form.en}
+            </Text>
+          </div>
+        ))}
+      </div>
+    </Stack>
   );
 }
 

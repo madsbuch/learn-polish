@@ -655,7 +655,20 @@ diesel::table! {
     }
 }
 
+diesel::table! {
+    /// A verb's forms (wordforms.rs).
+    use diesel::sql_types::*;
+    use crate::ids::*;
+
+    word_forms (word_id) {
+        word_id -> WordIdSql,
+        forms -> Text,
+        created_at -> BigInt,
+    }
+}
+
 diesel::joinable!(word_examples -> words (word_id));
+diesel::joinable!(word_forms -> words (word_id));
 diesel::joinable!(attempt_items -> attempts (attempt_id));
 diesel::joinable!(words -> lessons (lesson_id));
 diesel::joinable!(sentences -> lessons (lesson_id));
@@ -987,6 +1000,7 @@ diesel::allow_tables_to_appear_in_same_query!(
     ai_costs,
     memories,
     word_examples,
+    word_forms,
     scenes,
     scene_spots,
     stories,

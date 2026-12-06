@@ -1865,6 +1865,10 @@ fn run_tool_steps(conn: &mut Conn, name: &str, arguments: &str) -> Result<Outcom
             );
             return Ok(Outcome::acted(result, "courseUpdated", label, None));
         }
+        if name == "set_word_forms" {
+            let label = format!("Wrote the verb's forms ({})", plural(n("forms"), "form"));
+            return Ok(Outcome::acted(result, "courseUpdated", label, None));
+        }
         if name == "annotate_sentences" {
             let label = format!("Annotated {} word by word", plural(n("annotated"), "sentence"));
             return Ok(Outcome::acted(result, "courseUpdated", label, None));

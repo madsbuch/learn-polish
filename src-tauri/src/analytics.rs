@@ -249,6 +249,7 @@ pub fn exercise_label(kind: &str) -> String {
         "word:type" => "Written on its page",
         "word:dictation" => "Heard and written on its page",
         "word:say" => "Said on its page",
+        "word:form" => "A verb's form, written on its page",
         other => other,
     }
     .to_string()
