@@ -495,9 +495,6 @@ export const api = {
   /** Draws the pictures a lesson lacks, in the background; resolves to how many. */
   lessonAddPictures: (lessonId: LessonId) =>
     call(z.number(), "lesson_add_pictures", { lessonId }),
-  wordPictureDraw: (wordId: WordId) =>
-    call(FileIdSchema, "word_picture_draw", { wordId }),
-  wordPictureDelete: (wordId: WordId) => run("word_picture_delete", { wordId }),
   /** A scene lesson's picture made again: its things found again, or (`redraw`) a new picture. */
   sceneMake: (lessonId: LessonId, redraw: boolean) => run("scene_make", { lessonId, redraw }),
   /** A story's panel drawn again, or (`panelId` null) every panel that failed. */

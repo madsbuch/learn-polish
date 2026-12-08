@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
-import { Button, Inline, Section, Text } from "../design";
+import { Button, Section, Text } from "../design";
 import { api, errorMessage } from "../lib/api";
 import { fileUrl } from "../lib/files";
 import { toast } from "../lib/toast";
@@ -10,14 +10,22 @@ import { onEvent } from "../lib/events";
 import { LessonChangedSchema } from "../lib/schemas";
 
 /**
- * A picture lesson's pictures, one per word. Each can be drawn again or
- * removed; the missing ones can be drawn. Pictures arrive one by one as they are
- * drawn in the background, and the lesson reloads with each.
+ * A picture lesson's pictures, one per word; each opens its word's page. The
+ * missing ones can be drawn. Pictures arrive one by one as they are drawn in
+ * the background, and the lesson reloads with each.
  */
-export function WordPictures({ lesson, onChanged }: { lesson: LessonDetail; onChanged: () => void }) {
+export function WordPictures({
+  lesson,
+  onChanged,
+  onOpenWord,
+}: {
+  lesson: LessonDetail;
+  onChanged: () => void;
+  onOpenWord: (wordId: WordId) => void;
+}) {
   const words = lesson.wordPictures;
   const missing = words.filter((w) => w.image === null).length;
-  const [busy, setBusy] = useState<WordId | "all" | null>(null);
+  const [busy, setBusy] = useState(false);
   const [waiting, setWaiting] = useState(false);
 
   const changed = useRef(onChanged);
@@ -34,7 +42,7 @@ export function WordPictures({ lesson, onChanged }: { lesson: LessonDetail; onCh
   if (words.length === 0) return null;
 
   async function addAll() {
-    setBusy("all");
+    setBusy(true);
     try {
       const count = await api.lessonAddPictures(lesson.id);
       setWaiting(count > 0);
@@ -46,19 +54,7 @@ export function WordPictures({ lesson, onChanged }: { lesson: LessonDetail; onCh
     } catch (cause) {
       toast(errorMessage(cause));
     } finally {
-      setBusy(null);
-    }
-  }
-
-  async function act(wordId: WordId, run: () => Promise<unknown>) {
-    setBusy(wordId);
-    try {
-      await run();
-      onChanged();
-    } catch (cause) {
-      toast(errorMessage(cause));
-    } finally {
-      setBusy(null);
+      setBusy(false);
     }
   }
 
@@ -67,13 +63,13 @@ export function WordPictures({ lesson, onChanged }: { lesson: LessonDetail; onCh
       title={`${words.length} pictures`}
       info={
         <p>
-          Each object is drawn once, in the same style, and kept on this device. A picture that does not show the word
-          clearly can be drawn again, or removed: the word is then practised without one.
+          Each object is drawn once, in the same style, and kept on this device. Tap a picture to hear, write and say
+          its word on its own page.
         </p>
       }
       action={
         missing > 0 ? (
-          <Button size="sm" loading={busy === "all"} onClick={addAll}>
+          <Button size="sm" loading={busy} onClick={addAll}>
             {`Draw ${missing} missing`}
           </Button>
         ) : undefined
@@ -82,41 +78,27 @@ export function WordPictures({ lesson, onChanged }: { lesson: LessonDetail; onCh
       <div className="word-pictures">
         {words.map((w) => (
           <div key={w.wordId} className="word-picture">
-            {w.image !== null ? (
-              <img src={fileUrl(w.image)} alt={w.meaning} />
-            ) : (
-              <div className="word-picture-empty">
-                <Text variant="caption" tone="faint">
-                  {waiting ? "Being drawn…" : "Not drawn yet"}
-                </Text>
-              </div>
-            )}
-            <Inline gap={1} justify="between">
-              <Text variant="small" weight="bold" selectable>
-                {w.word}
-              </Text>
-              <SpeakButton text={w.word} size="sm" />
-            </Inline>
-            <Inline gap={1} wrap>
-              <Button
-                size="sm"
-                loading={busy === w.wordId}
-                disabled={busy !== null}
-                onClick={() => act(w.wordId, () => api.wordPictureDraw(w.wordId))}
-              >
-                {w.image !== null ? "Draw again" : "Draw"}
-              </Button>
+            {/* The whole tile but its speaker opens the word's page. */}
+            {/* Spec: WPR-1 */}
+            <button className="word-picture-open" aria-label={`${w.word}: practise it`} onClick={() => onOpenWord(w.wordId)}>
               {w.image !== null ? (
-                <Button
-                  size="sm"
-                  variant="plain"
-                  disabled={busy !== null}
-                  onClick={() => act(w.wordId, () => api.wordPictureDelete(w.wordId))}
-                >
-                  Remove
-                </Button>
-              ) : null}
-            </Inline>
+                <img src={fileUrl(w.image)} alt={w.meaning} />
+              ) : (
+                <span className="word-picture-empty">
+                  <Text variant="caption" tone="faint">
+                    {waiting ? "Being drawn…" : "Not drawn yet"}
+                  </Text>
+                </span>
+              )}
+              <span className="word-picture-name">
+                <Text variant="small" weight="bold">
+                  {w.word}
+                </Text>
+              </span>
+            </button>
+            <span className="word-picture-speak">
+              <SpeakButton text={w.word} size="sm" />
+            </span>
           </div>
         ))}
       </div>

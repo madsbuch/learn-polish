@@ -162,6 +162,7 @@ function Hear({
     <>
       <Card>
         <Stack gap={3} align="center">
+          {/* Spec: WPR-11 */}
           {word.image ? <img className="met-picture" src={fileUrl(word.image)} alt={word.en} /> : null}
           <Text variant="display" tone="polish" align="center" selectable>
             {word.pl}

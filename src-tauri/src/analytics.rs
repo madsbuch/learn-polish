@@ -910,7 +910,12 @@ pub fn met_word(conn: &mut Conn, word_id: WordId) -> Result<MetWordDetail> {
     let info = titles.words.get(&id).cloned().ok_or_else(|| Error::msg("That word is gone."))?;
     let word = match word {
         Some(w) => w,
-        None => MetWord { id: word_id, pl: info.pl.clone(), en: info.en.clone(), pos: info.pos.clone(), courses: vec![], strength: Strength::New, attempts: 0, wrong: 0, score: 0.0, last_at: None, image: info.image },
+        // Not met yet: its picture is any copy's.
+        // Spec: WPR-11
+        None => {
+            let image = titles.lexicon.copies(&id).iter().find_map(|c| titles.words.get(c).and_then(|w| w.image));
+            MetWord { id: word_id, pl: info.pl.clone(), en: info.en.clone(), pos: info.pos.clone(), courses: vec![], strength: Strength::New, attempts: 0, wrong: 0, score: 0.0, last_at: None, image }
+        }
     };
     // Every lesson that teaches the same word (the same Polish), where it
     // is met.

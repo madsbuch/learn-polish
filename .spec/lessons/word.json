@@ -18,17 +18,27 @@
         "#WPR-5",
         "#WPR-7",
         "#WPR-8",
-        "#WPR-10"
+        "#WPR-10",
+        "#WPR-11"
       ]
     }
   ],
   "requirements": [
     {
       "id": "WPR-1",
-      "text": "Each word listed on a lesson's or a course's page opens the word's page, which can be practised as often as the learner likes, whatever the word's level.",
+      "text": "Each word listed on a lesson's or a course's page, and each picture on a picture lesson's page, opens the word's page, which can be practised as often as the learner likes, whatever the word's level.",
       "related": [
         "#PRIN-2",
         "#CRS-15"
+      ],
+      "version": 2,
+      "history": [
+        {
+          "version": 1,
+          "text": "Each word listed on a lesson's or a course's page opens the word's page, which can be practised as often as the learner likes, whatever the word's level.",
+          "reason": "A picture lesson's page shows its words as pictures, not as a list, and a picture is where the learner reaches for its word.",
+          "date": "2026-12-08"
+        }
       ]
     },
     {
@@ -118,6 +128,14 @@
       "text": "A word's page shows sentences that use the word in one of its forms, found as the words of an answer are; a sentence whose word only begins with the same letters is not one.",
       "related": [
         "#LOG-3"
+      ]
+    },
+    {
+      "id": "WPR-11",
+      "text": "A word's page shows the word's picture when any lesson has one drawn for it.",
+      "related": [
+        "#PIC-1",
+        "#LOG-11"
       ]
     }
   ],

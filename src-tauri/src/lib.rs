@@ -3147,7 +3147,7 @@ mod integration {
     }
 
     // Spec: WPR-3, WPR-4, WPR-6
-    // Spec: LOG-11
+    // Spec: LOG-11, WPR-11
     #[test]
     fn a_word_taught_by_several_lessons_is_one_word_in_the_statistics() {
         use crate::schema::{lessons, words};
@@ -3174,8 +3174,11 @@ mod integration {
         let listed: Vec<analytics::MetWord> = analytics::met_words(&mut conn).unwrap().into_iter().filter(|w| w.pl.trim().eq_ignore_ascii_case("bursztyn")).collect();
         assert_eq!(listed.len(), 1, "{listed:?}");
         assert_eq!((listed[0].id, listed[0].attempts, listed[0].wrong), (copies[0], 3, 1));
-        // Its page is the same from any copy.
+        // Its page is the same from any copy, with the picture one of them has.
+        let picture = crate::files::store(&mut conn, "image", "amber.jpg", "image/jpeg", b"jpeg").unwrap();
+        diesel::update(words::table.find(copies[1])).set(words::image_file_id.eq(Some(picture))).execute(&mut conn).unwrap();
         let page = analytics::met_word(&mut conn, copies[2]).unwrap();
+        assert_eq!(page.word.image, Some(picture));
         assert_eq!((page.word.id, page.history.attempts, page.lessons.len()), (copies[0], 3, 3));
         // And the hardest words name it once.
         let hard = analytics::hard_items(&mut conn, "word", &analytics::Filter::default(), 200).unwrap();

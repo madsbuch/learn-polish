@@ -252,7 +252,7 @@ export function LessonPage({
           </Section>
         ) : null;
       case "pictures":
-        return <WordPictures lesson={lesson} onChanged={reload} />;
+        return <WordPictures lesson={lesson} onChanged={reload} onOpenWord={onOpenWord} />;
       case "scene":
         return <SceneHeader lesson={lesson} onChanged={reload} />;
       case "story":
