@@ -146,6 +146,8 @@ pub struct LessonDetail {
     /// word drills that were given pictures).
     pub word_pictures: Vec<WordPicture>,
     pub sentences: Vec<(String, String)>,
+    /// The same sentences' ids, in the same order: each opens its own page.
+    pub sentence_ids: Vec<SentenceId>,
     /// The last check-in's feedback, if any.
     pub last_feedback: Option<String>,
     /// Its course, as a list: (id, English title, Polish title).
@@ -379,11 +381,14 @@ pub fn detail(conn: &mut Conn, id: LessonId) -> Result<LessonDetail> {
         .order((words::ord, words::id))
         .select((words::pl, words::en))
         .load(conn)?;
-    let sentences = sentences::table
+    let (sentence_ids, sentences): (Vec<SentenceId>, Vec<(String, String)>) = sentences::table
         .filter(sentences::lesson_id.eq(id))
         .order((sentences::ord, sentences::id))
-        .select((sentences::pl, sentences::en))
-        .load(conn)?;
+        .select((sentences::id, sentences::pl, sentences::en))
+        .load::<(SentenceId, String, String)>(conn)?
+        .into_iter()
+        .map(|(sid, pl, en)| (sid, (pl, en)))
+        .unzip();
     let courses = course_lessons::table
         .inner_join(courses::table)
         .filter(course_lessons::lesson_id.eq(id))
@@ -414,6 +419,7 @@ pub fn detail(conn: &mut Conn, id: LessonId) -> Result<LessonDetail> {
         word_pictures,
         words,
         sentences,
+        sentence_ids,
         lines: crate::session::lesson_lines(conn, id)?,
         courses,
         content,

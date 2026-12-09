@@ -67,6 +67,7 @@ mod analytics;
 mod tutor_analytics;
 mod topics;
 mod lexicon;
+mod sentencepage;
 mod wordlinks;
 mod rawlog;
 mod contexts;
@@ -234,6 +235,8 @@ pub fn run() {
             learnlog::learning_log,
             games::quick_game_answer,
             wordpage::word_practice_answer,
+            sentencepage::sentence_page,
+            sentencepage::sentence_practice_answer,
             wordforms::word_forms,
             analytics::analytics_overview,
             analytics::analytics_hard,
@@ -3147,6 +3150,51 @@ mod integration {
     }
 
     // Spec: WPR-3, WPR-4, WPR-6
+    // Spec: SPR-3, SPR-4, SPR-6, SPR-8
+    #[test]
+    fn a_sentences_page_checks_it_word_by_word_logs_once_a_visit_and_lists_its_words() {
+        use crate::schema::{attempts, reviews, sentences, words};
+        let mut conn = scratch_db("sentence-page");
+        let (kawa, lesson): (WordId, LessonId) = words::table.filter(words::pl.eq("kawa")).select((words::id, words::lesson_id)).first(&mut conn).unwrap();
+        let id = SentenceId::new();
+        diesel::insert_into(sentences::table)
+            .values((sentences::id.eq(id), sentences::lesson_id.eq(lesson), sentences::ord.eq(900), sentences::pl.eq("Poproszę kawę z mlekiem."), sentences::en.eq("A coffee with milk, please."), sentences::endings.eq("[]")))
+            .execute(&mut conn)
+            .unwrap();
+        let reviews_of = |conn: &mut Conn| reviews::table.select((reviews::item_id, reviews::due_day, reviews::reps)).load::<(String, i64, i64)>(conn).unwrap();
+        let (before, xp) = (reviews_of(&mut conn), stats::total_xp(&mut conn).unwrap());
+        let ask = |conn: &mut Conn, mode: &str, given: &str, run: &str| {
+            crate::sentencepage::answer(conn, crate::sentencepage::SentenceAnswer { sentence_id: id, mode: mode.into(), given: given.into(), run: run.into(), signals: None })
+        };
+        // Word by word, Polish letters and punctuation forgiven.
+        assert!(ask(&mut conn, "copy", "poprosze kawe z mlekiem", "a").unwrap().correct);
+        let off = ask(&mut conn, "type", "Poproszę kawy z mlekiem.", "a").unwrap();
+        assert!(!off.correct && off.almost && off.words.iter().any(|w| w.status == "wrong"));
+        // The go after it has just seen the answer: checked, not logged.
+        assert!(ask(&mut conn, "dictation", "Poproszę kawę z mlekiem.", "a").unwrap().correct);
+        assert!(ask(&mut conn, "dictation", "Poproszę kawę z mlekiem", "b").unwrap().correct);
+        assert!(ask(&mut conn, "say", "poproszę kawę z mlekiem", "b").unwrap().correct);
+        assert!(ask(&mut conn, "sing", "x", "b").is_err());
+        let logged: Vec<(String, String, i64)> = attempts::table
+            .filter(attempts::item_id.eq(id.to_string()))
+            .order(attempts::id)
+            .select((attempts::exercise, attempts::source, attempts::correct))
+            .load(&mut conn)
+            .unwrap();
+        assert_eq!(
+            logged.iter().map(|(e, s, c)| (e.as_str(), s.as_str(), *c)).collect::<Vec<_>>(),
+            [("sentence:type", "sentence", 0), ("sentence:dictation", "sentence", 1), ("sentence:say", "sentence", 1)]
+        );
+        assert_eq!(reviews_of(&mut conn), before);
+        assert_eq!(stats::total_xp(&mut conn).unwrap(), xp);
+        // Its page: the sentence, its lesson, its answers and the learner's words in it.
+        let page = crate::sentencepage::detail(&mut conn, id).unwrap();
+        assert_eq!((page.lesson.id, page.attempts, page.wrong), (lesson, 3, 1));
+        let coffee = page.words.iter().find(|w| w.form == "kawę").unwrap();
+        assert_eq!(coffee.pl, "kawa");
+        assert_eq!(crate::lexicon::Lexicon::load(&mut conn).unwrap().head(&coffee.word_id.to_string()), crate::lexicon::Lexicon::load(&mut conn).unwrap().head(&kawa.to_string()));
+    }
+
     // Spec: LOG-11, WPR-11
     #[test]
     fn a_word_taught_by_several_lessons_is_one_word_in_the_statistics() {
@@ -3202,8 +3250,11 @@ mod integration {
                 .execute(&mut conn)
                 .unwrap();
         }
-        let listed: Vec<String> = analytics::met_word(&mut conn, word).unwrap().examples.into_iter().map(|e| e.pl).collect();
+        let examples = analytics::met_word(&mut conn, word).unwrap().examples;
+        let listed: Vec<&str> = examples.iter().map(|e| e.pl.as_str()).collect();
         assert_eq!(listed, ["Jedziemy na nartach ze stoku."]);
+        // Spec: SPR-1
+        assert!(examples[0].sentence_id.is_some(), "a course sentence opens its own page");
     }
 
     #[test]
@@ -4874,6 +4925,7 @@ INSERT INTO files (id, kind, name, mime, size, sha256, bytes, created_at) VALUES
             crate::wordforms::Table { name: "past".into(), forms: vec![person("ja (m)", "I could", "mogłem")] },
         ]).unwrap();
         write("WordFormTable.list", &crate::wordforms::get(&mut conn, verb).unwrap().unwrap());
+        write("SentenceDetail", &crate::sentencepage::detail(&mut conn, sentences[0]).unwrap());
         // The learning log's pages, on what this test answered.
         let all_time = crate::analytics::Filter::default();
         write("Overview", &crate::analytics::overview(&mut conn, &all_time).unwrap());

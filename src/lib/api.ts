@@ -22,6 +22,7 @@ import type {
   SourceId,
   TrackId,
   WordId,
+  SentenceId,
   MemoryCategory,
   CastDevice,
   DraftRequest,
@@ -53,6 +54,7 @@ import {
   HardItemSchema,
   ItemHistorySchema,
   MetWordDetailSchema,
+  SentenceDetailSchema,
   MetWordSchema,
   MistakePageSchema,
   OverviewSchema,
@@ -317,6 +319,16 @@ export const api = {
     run?: string;
     signals?: AnswerSignals;
   }) => call(WordAnsweredSchema, "word_practice_answer", { answer }),
+  /** A sentence's own page: the sentence, its lesson, its answers and the learner's words in it. */
+  sentencePage: (sentenceId: SentenceId) => call(SentenceDetailSchema, "sentence_page", { sentenceId }),
+  /** An answer on a sentence's page: graded as a dictation, logged as a word's page's (sentencepage.rs). */
+  sentencePracticeAnswer: (answer: {
+    sentenceId: SentenceId;
+    mode: "copy" | "type" | "dictation" | "say";
+    given: string;
+    run?: string;
+    signals?: AnswerSignals;
+  }) => call(WordAnsweredSchema, "sentence_practice_answer", { answer }),
   /** A verb's forms; null until the tutor has written them. */
   wordForms: (wordId: WordId) => call(z.array(WordFormTableSchema).nullable(), "word_forms", { wordId }),
   /** A page of the raw learning log, newest first, after `before`. */

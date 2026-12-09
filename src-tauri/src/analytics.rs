@@ -259,6 +259,9 @@ pub fn exercise_label(kind: &str) -> String {
         "word:dictation" => "Heard and written on its page",
         "word:say" => "Said on its page",
         "word:form" => "A verb's form, written on its page",
+        "sentence:type" => "A sentence, written on its page",
+        "sentence:dictation" => "A sentence, heard and written on its page",
+        "sentence:say" => "A sentence, said on its page",
         other => other,
     }
     .to_string()
@@ -882,6 +885,9 @@ pub fn met_words(conn: &mut Conn) -> Result<Vec<MetWord>> {
 pub struct Example {
     pub pl: String,
     pub en: String,
+    /// A course's sentence: its page opens from it.
+    #[serde(rename = "sentenceId", default, skip_serializing_if = "Option::is_none")]
+    pub sentence_id: Option<SentenceId>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -937,15 +943,16 @@ pub fn met_word(conn: &mut Conn, word_id: WordId) -> Result<MetWordDetail> {
         .unwrap_or_default();
     // Course sentences that use the word, found as an answer's words are.
     // Spec: WPR-10
-    for (pl, en) in crate::wordlinks::sentences_using(conn, &info.pl, 5)? {
+    for (id, pl, en) in crate::wordlinks::sentences_using(conn, &info.pl, 5)? {
         if examples.len() >= 5 {
             break;
         }
         if !examples.iter().any(|e| e.pl == pl) {
-            examples.push(Example { pl, en });
+            // Spec: SPR-1
+            examples.push(Example { pl, en, sentence_id: Some(id) });
         }
     }
-    let near = (!info.near.0.is_empty()).then(|| Example { pl: info.near.0.clone(), en: info.near.1.clone() });
+    let near = (!info.near.0.is_empty()).then(|| Example { pl: info.near.0.clone(), en: info.near.1.clone(), sentence_id: None });
     let contexts = crate::contexts::item_contexts(conn, &id, &Filter::default())?;
     let topics = crate::topics::all_links(conn)?
         .remove(&id)

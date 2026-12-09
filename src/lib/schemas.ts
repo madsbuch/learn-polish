@@ -555,6 +555,8 @@ export const LessonDetailSchema = LessonSchema.extend({
   objectives: z.array(z.string()),
   words: z.array(z.tuple([z.string(), z.string()])),
   sentences: z.array(z.tuple([z.string(), z.string()])),
+  /** The same sentences' ids, in the same order: each opens its own page. */
+  sentenceIds: z.array(SentenceIdSchema),
   lastFeedback: z.string().nullable(),
   /** Its course, as a list: [id, English title, Polish title]. */
   courses: z.array(z.tuple([CourseIdSchema, z.string(), z.string()])),
@@ -2232,13 +2234,27 @@ export type TopicInfo = z.infer<typeof TopicInfoSchema>;
 export const MetWordDetailSchema = z.object({
   word: MetWordSchema,
   lessons: z.array(z.object({ id: LessonIdSchema, title: z.string() })),
-  examples: z.array(z.object({ pl: z.string(), en: z.string() })),
+  /** A course's sentence carries its id: its page opens from it. */
+  examples: z.array(z.object({ pl: z.string(), en: z.string(), sentenceId: SentenceIdSchema.optional() })),
   near: z.object({ pl: z.string(), en: z.string() }).nullable(),
   history: ItemHistorySchema,
   contexts: WordContextsSchema,
   topics: z.array(TopicInfoSchema),
 });
 export type MetWordDetail = z.infer<typeof MetWordDetailSchema>;
+
+/** A sentence's own page (sentencepage.rs). */
+export const SentenceDetailSchema = z.object({
+  id: SentenceIdSchema,
+  pl: z.string(),
+  en: z.string(),
+  lesson: z.object({ id: LessonIdSchema, title: z.string() }),
+  /** The learner's words in it, each as it stands there. */
+  words: z.array(z.object({ wordId: WordIdSchema, form: z.string(), pl: z.string(), en: z.string() })),
+  attempts: z.number(),
+  wrong: z.number(),
+});
+export type SentenceDetail = z.infer<typeof SentenceDetailSchema>;
 
 export const StructureRowSchema = z.object({
   tag: TagInfoSchema,
@@ -2330,6 +2346,7 @@ export const PracticeSourceSchema = z.enum([
   "insights",
   "placement",
   "word",
+  "sentence",
   "",
 ]);
 export type PracticeSource = z.infer<typeof PracticeSourceSchema>;

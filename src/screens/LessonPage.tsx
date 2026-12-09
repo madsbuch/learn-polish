@@ -36,7 +36,7 @@ import { lessonType } from "../lib/lessonTypes";
 import { useSyncReload } from "../lib/sync";
 import { MasteryPoints } from "../components/MasteryPoints";
 import { CHALLENGE_EXPLAINED, CHALLENGE_LABEL, PERIOD_CHOICES, complexityName, complexityTone, dayToDate, dueLabel, kindName, minutes } from "../lib/lessons";
-import type { LessonDetail, LessonId, PracticeContext, WikiSource, WordId } from "../lib/schemas";
+import type { LessonDetail, LessonId, PracticeContext, SentenceId, WikiSource, WordId } from "../lib/schemas";
 
 /** Sections that head the page, above its columns: a scene, a story. */
 const HEADERS = ["scene", "story"];
@@ -64,6 +64,7 @@ export function LessonPage({
   onRead,
   onGone,
   onOpenWord,
+  onOpenSentence,
 }: {
   lessonId: LessonId;
   /** Where it was opened from (a course page, the daily five…), for the learning log. */
@@ -79,6 +80,8 @@ export function LessonPage({
   onGone: () => void;
   /** A word's own page. */
   onOpenWord: (wordId: WordId) => void;
+  /** A sentence's own page (lessons/sentence.json). */
+  onOpenSentence: (sentenceId: SentenceId) => void;
 }) {
   const [lesson, setLesson] = useState<LessonDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -290,12 +293,14 @@ export function LessonPage({
         return lesson.sentences.length > 0 ? (
           <Section title={`${lesson.sentences.length} sentences`}>
             <List>
-              {lesson.sentences.map(([pl, en]) => (
+              {lesson.sentences.map(([pl, en], i) => (
+                // Spec: SPR-1
                 <ListItem
                   key={pl}
-                  selectable
                   title={pl}
                   subtitle={en}
+                  label={`${pl}: practise it`}
+                  onClick={lesson.sentenceIds[i] ? () => onOpenSentence(lesson.sentenceIds[i]) : undefined}
                   trailing={
                     <Inline gap={1}>
                       <SpeakButton text={pl} />

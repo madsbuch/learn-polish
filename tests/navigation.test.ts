@@ -25,6 +25,7 @@ const cv = id("cv", 4);
 const sg = id("sg", 5);
 const wd = id("wd", 6);
 const src = id("src", 7);
+const sn = id("sn", 8);
 
 function at(path: string): Address {
   const address = parse(path);
@@ -110,6 +111,17 @@ describe("addresses", () => {
     expect(at(`/${crs}/words/${wd}`).trail.at(-1)).toEqual({ kind: "word", id: wd });
     expect(at(`/${crs}/${ls}/${wd}/${wd}`).trail.at(-1)).toEqual({ kind: "insight", page: { page: "word", wordId: wd } });
     expect(parse(`/tutor/${wd}`)).toBeNull();
+  });
+
+  // Spec: SPR-1, SPR-8
+  test("a sentence's page opens from its lesson, its course or a word's page, and opens its words and answers", () => {
+    expect(at(`/${crs}/${ls}/${sn}`).trail.at(-1)).toEqual({ kind: "sentence", id: sn });
+    expect(at(`/${crs}/sentences/${sn}`).trail.at(-1)).toEqual({ kind: "sentence", id: sn });
+    expect(at(`/${crs}/${ls}/${wd}/${sn}`).trail.at(-1)).toEqual({ kind: "sentence", id: sn });
+    expect(at(`/${crs}/${ls}/${sn}/${wd}`).trail.at(-1)).toEqual({ kind: "word", id: wd });
+    expect(at(`/${crs}/${ls}/${sn}/item/${sn}`).trail.at(-1)).toEqual({ kind: "insight", page: { page: "item", itemId: sn } });
+    expect(format(at(`/${crs}/${ls}/${sn}/${wd}`))).toBe(`/${crs}/${ls}/${sn}/${wd}`);
+    expect(parse(`/tutor/${sn}`)).toBeNull();
   });
 });
 

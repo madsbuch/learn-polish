@@ -97,6 +97,7 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("insights", "the Progress pages"),
     ("placement", "a placement's interview"),
     ("word", "a word's own page"),
+    ("sentence", "a sentence's own page"),
 ];
 
 /// Where practice happens, as the screens say it: how it was reached and
@@ -147,7 +148,7 @@ pub fn direction(exercise: &str) -> &'static str {
     match exercise {
         "recognise" => "pl→en",
         "produce" => "en→pl",
-        "type" | "sceneType" | "word:type" => "en→pl typed",
+        "type" | "sceneType" | "word:type" | "sentence:type" => "en→pl typed",
         "wordOrder" | "wordOrderTwo" | "wordOrderSet" => "en→pl tiles",
         "bankDictation" => "audio→pl word bank",
         "wordDictation" | "word:dictation" => "audio→pl typed word",
@@ -157,13 +158,13 @@ pub fn direction(exercise: &str) -> &'static str {
         "memory" => "pl↔en pairs",
         "picturePick" => "picture→pl",
         "wordPick" => "pl→picture",
-        "dictation" | "game:dictation" => "audio→pl typed",
+        "dictation" | "game:dictation" | "sentence:dictation" => "audio→pl typed",
         "soundPair" | "game:sounds" => "audio→pl",
         "sceneFind" => "pl→picture spot",
         "sceneName" => "picture spot→pl",
         "sceneWhere" => "picture→pl place",
         "storyQuestion" => "story→answer",
-        "sayIt" | "game:say" | "word:say" => "pl→speech",
+        "sayIt" | "game:say" | "word:say" | "sentence:say" => "pl→speech",
         "word:form" => "person→pl typed form",
         "dialogueSay" => "en→speech",
         "checkin" | "checkinMistake" => "conversation",

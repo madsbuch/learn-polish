@@ -30,7 +30,7 @@ import { api, errorMessage } from "../lib/api";
 import { annotateAsk, tagAsk, topicsAsk } from "../lib/insights";
 import { fileUrl } from "../lib/files";
 import { CHALLENGE_EXPLAINED, dayToDate, mastered, MASTERY_FULL, roughDuration, standing, standingText } from "../lib/lessons";
-import type { CourseClosed, CourseGaps, CoursePictureStatus, CourseProgress, FileId, Lesson, LessonId, Sentence, Word, WordId } from "../lib/schemas";
+import type { CourseClosed, CourseGaps, CoursePictureStatus, CourseProgress, FileId, Lesson, LessonId, Sentence, SentenceId, Word, WordId } from "../lib/schemas";
 import { onEvent } from "../lib/events";
 import { useSyncReload } from "../lib/sync";
 import { CoursePictureChangedSchema, CoursePictureStatusSchema } from "../lib/schemas";
@@ -54,6 +54,7 @@ export function CourseDetail({
   onBack,
   onOpenLesson,
   onOpenWord,
+  onOpenSentence,
   onDeleted,
   onChanged,
   onAskTutor,
@@ -67,6 +68,8 @@ export function CourseDetail({
   onOpenLesson: (lessonId: LessonId) => void;
   /** A word's own page. */
   onOpenWord: (wordId: WordId) => void;
+  /** A sentence's own page (lessons/sentence.json). */
+  onOpenSentence: (sentenceId: SentenceId) => void;
   onDeleted: () => void;
   /** The course was renamed; reload the lists that show it. */
   onChanged: () => void;
@@ -351,11 +354,11 @@ export function CourseDetail({
               {sentences.map((sentence) => (
                 <ListItem
                   key={sentence.id}
-                  selectable
                   title={sentence.pl}
                   subtitle={`${sentence.meaning} · ${sentence.lesson}`}
-                  label={`${sentence.pl}: open ${sentence.lesson}`}
-                  onClick={() => onOpenLesson(sentence.lessonId)}
+                  label={`${sentence.pl}: practise it`}
+                  // Spec: SPR-1
+                  onClick={() => onOpenSentence(sentence.id)}
                   trailing={
                     <Inline gap={1}>
                       <SpeakButton text={sentence.pl} />

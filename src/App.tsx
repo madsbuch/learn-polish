@@ -39,6 +39,7 @@ import { AudioScreen } from "./screens/AudioScreen";
 import { XpDayScreen } from "./screens/XpDayScreen";
 import { QuickGames } from "./screens/QuickGames";
 import { PlacementReportScreen, PlacementScreen } from "./screens/Placement";
+import { SentencePractice } from "./screens/SentencePractice";
 import { WordPractice } from "./screens/WordPractice";
 import { setHapticsEnabled } from "./lib/haptics";
 import { CheckIn, type Writing } from "./screens/CheckIn";
@@ -552,6 +553,7 @@ export default function App() {
             onBack={goUp}
             onOpenLesson={opens.onOpenLesson}
             onOpenWord={(id) => open({ kind: "word", id })}
+            onOpenSentence={(id) => open({ kind: "sentence", id })}
             onDeleted={() => {
               goUp();
               void reloadAll();
@@ -575,6 +577,7 @@ export default function App() {
             onRead={(source) => open({ kind: "source", id: source.id })}
             onGone={back}
             onOpenWord={(id) => open({ kind: "word", id })}
+            onOpenSentence={(id) => open({ kind: "sentence", id })}
           />
         );
       case "word":
@@ -584,7 +587,19 @@ export default function App() {
             wordId={last.id}
             onBack={goUp}
             onOpenLesson={opens.onOpenLesson}
+            onOpenSentence={(id) => open({ kind: "sentence", id })}
             onOpenAnswers={() => open({ kind: "insight", page: { page: "word", wordId: last.id } })}
+          />
+        );
+      case "sentence":
+        return (
+          <SentencePractice
+            key={last.id}
+            sentenceId={last.id}
+            onBack={goUp}
+            onOpenLesson={opens.onOpenLesson}
+            onOpenWord={(id) => open({ kind: "word", id })}
+            onOpenAnswers={() => open({ kind: "insight", page: { page: "item", itemId: last.id } })}
           />
         );
       case "source":

@@ -205,7 +205,7 @@ pub fn card_offset(exercise: &str) -> Option<f64> {
         "produce" | "wordOrder" | "wordOrderTwo" | "wordOrderSet" | "bankDictation" | "gapFill" | "sceneWhere"
         | "sceneName" => Some(0.0),
         "type" | "sceneType" | "wordDictation" | "gapType" | "dictation" | "game:dictation" | "word:type"
-        | "word:dictation" => Some(OFFSET_TYPED),
+        | "word:dictation" | "sentence:type" | "sentence:dictation" => Some(OFFSET_TYPED),
         _ => None,
     }
 }

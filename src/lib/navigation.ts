@@ -38,6 +38,7 @@ import {
   SongIdSchema,
   SourceIdSchema,
   WordIdSchema,
+  SentenceIdSchema,
   type ConversationId,
   type CourseId,
   type HardKind,
@@ -49,6 +50,7 @@ import {
   type SongId,
   type SourceId,
   type WordId,
+  type SentenceId,
 } from "./schemas";
 
 // ------------------------------------------------------------ the addresses
@@ -145,7 +147,9 @@ export type Segment =
   /** A placement's report, under Progress. */
   | { kind: "placementReport"; id: PlacementId }
   /** A word's own page (lessons/word.json), from its lesson or its course. */
-  | { kind: "word"; id: WordId };
+  | { kind: "word"; id: WordId }
+  /** A sentence's own page (lessons/sentence.json), from its lesson, its course or a word's page. */
+  | { kind: "sentence"; id: SentenceId };
 
 export interface Address {
   tab: Tab;
@@ -194,8 +198,14 @@ function settingsContext(tab: Tab, prev: Segment | null): boolean {
 function insightContext(prev: Segment | null): boolean {
   // A summary opens a missed word's or sentence's page above it.
   // Spec: SUM-7
-  // A word's page opens its answers above it.
-  return prev?.kind === "progress" || prev?.kind === "insight" || prev?.kind === "done" || prev?.kind === "word";
+  // A word's or a sentence's page opens its answers above it.
+  return (
+    prev?.kind === "progress" ||
+    prev?.kind === "insight" ||
+    prev?.kind === "done" ||
+    prev?.kind === "word" ||
+    prev?.kind === "sentence"
+  );
 }
 
 /** The path parts of one segment, given the segment before it. */
@@ -210,6 +220,7 @@ function formatSegment(seg: Segment, tab: Tab, prev: Segment | null): string[] {
     case "audioCourse":
     case "placementReport":
     case "word":
+    case "sentence":
       return [seg.id];
     case "drill":
       return [seg.challenge ? "drill;challenge" : "drill"];
@@ -344,6 +355,12 @@ function parseSegment(tokens: string[], i: number, tab: Tab, prev: Segment | nul
     const page = settingsPageOf(next);
     if (page) return { segment: { kind: "settings", page }, used: 2 };
   }
+  // A sentence's words open their own pages, not their answers.
+  // Spec: SPR-8
+  if (prev?.kind === "sentence") {
+    const word = WordIdSchema.safeParse(token);
+    if (word.success) return { segment: { kind: "word", id: word.data }, used: 1 };
+  }
   if (insightContext(prev)) {
     const insight = parseInsight(token, next);
     if (insight) return insight;
@@ -363,6 +380,12 @@ function parseSegment(tokens: string[], i: number, tab: Tab, prev: Segment | nul
   const word = WordIdSchema.safeParse(token);
   if (word.success)
     return prev?.kind === "lesson" || prev?.kind === "course" ? { segment: { kind: "word", id: word.data }, used: 1 } : null;
+  // Spec: SPR-1
+  const sentence = SentenceIdSchema.safeParse(token);
+  if (sentence.success)
+    return prev?.kind === "lesson" || prev?.kind === "course" || prev?.kind === "word"
+      ? { segment: { kind: "sentence", id: sentence.data }, used: 1 }
+      : null;
   const source = SourceIdSchema.safeParse(token);
   if (source.success)
     return prev?.kind === "lesson" || prev?.kind === "song"

@@ -1,0 +1,85 @@
+{
+  "$schema": "https://raw.githubusercontent.com/madsbuch/better-github/main/schema/spec.schema.json",
+  "title": "A sentence's page",
+  "summary": "One sentence, practised as often as the learner likes: heard, written, said and talked about.",
+  "order": 4.6,
+  "description": "A word's page, for a sentence: the place to work on one sentence until it is written without thinking.",
+  "stories": [
+    {
+      "id": "US-SPR-1",
+      "as": "a learner who wants to write a whole sentence, not only its words",
+      "want": "to hear a sentence, write it again and again, say it and ask about it in one place",
+      "soThat": "I can practise the sentence itself, not wait for a drill to ask it",
+      "requirements": [
+        "#SPR-1",
+        "#SPR-2",
+        "#SPR-3",
+        "#SPR-4",
+        "#SPR-5",
+        "#SPR-7",
+        "#SPR-8"
+      ]
+    }
+  ],
+  "requirements": [
+    {
+      "id": "SPR-1",
+      "text": "Each sentence listed on a lesson's or a course's page, and each of a word's page's sentences from the learner's courses, opens the sentence's page, which can be practised as often as the learner likes.",
+      "related": [
+        "#WPR-1",
+        "#WPR-10"
+      ]
+    },
+    {
+      "id": "SPR-2",
+      "text": "A sentence's page says the sentence, normally and slowly."
+    },
+    {
+      "id": "SPR-3",
+      "text": "A sentence's page asks the sentence to be written: copied with it in view, from its meaning, or from hearing it, the last two with it hidden until the answer is checked; each is checked word by word as a dictation is.",
+      "related": [
+        "#WPR-3"
+      ]
+    },
+    {
+      "id": "SPR-4",
+      "text": "A sentence's page has the sentence said aloud, then heard and compared as on a speaking card.",
+      "related": [
+        "#SPK-3"
+      ]
+    },
+    {
+      "id": "SPR-5",
+      "text": "A sentence's page holds the sentence's conversation with the tutor, the same one carried on from any drill.",
+      "related": [
+        "#WPR-5"
+      ]
+    },
+    {
+      "id": "SPR-6",
+      "text": "Answers on a sentence's page are written to the learning log as a word's page's are: said aloud, or the first answer from memory on this visit; a copy or a repeat is only checked, and none moves a check-in or pays XP.",
+      "related": [
+        "#WPR-6",
+        "#LOG-1"
+      ]
+    },
+    {
+      "id": "SPR-7",
+      "text": "Writing on a sentence's page goes straight on, as on a word's page.",
+      "related": [
+        "#WPR-7"
+      ]
+    },
+    {
+      "id": "SPR-8",
+      "text": "A sentence's page lists the learner's words in it, found as an answer's words are, each in the form it has there and opening its word's page.",
+      "related": [
+        "#LOG-3",
+        "#WPR-1"
+      ]
+    }
+  ],
+  "related": [
+    "lessons/word"
+  ]
+}
